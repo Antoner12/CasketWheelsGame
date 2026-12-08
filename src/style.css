@@ -1,0 +1,224 @@
+:root {
+  background: var(--lcd-dark);
+  color: var(--lcd-dark);
+  font-family: system-ui, sans-serif;
+  font-synthesis: none;
+  --display-font: 'Pixelify Sans Variable', 'Courier New', monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  display: grid;
+  place-items: center;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.game-shell {
+  --game-height: 100vh;
+  --game-height: 100dvh;
+  min-block-size: var(--game-height);
+  position: relative;
+  isolation: isolate;
+  inline-size: min(100%, 420px);
+  background: var(--lcd-light);
+}
+
+#game-canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+
+#game-canvas canvas {
+  display: block;
+}
+
+#scene-ui {
+  min-block-size: inherit;
+}
+
+.menu-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-block-size: inherit;
+  padding: calc(env(safe-area-inset-top, 0px) + 32px)
+    clamp(18px, 7vw, 32px)
+    calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background-image: var(--menu-background, none);
+  background-position: center;
+  background-size: cover;
+}
+
+.menu-screen::before {
+  content: '';
+  position: absolute;
+  inset: calc(env(safe-area-inset-top, 0px) + 8px) 8px
+    calc(env(safe-area-inset-bottom, 0px) + 8px);
+  border: 1px solid var(--lcd-medium-dark);
+  pointer-events: none;
+}
+
+.menu-content {
+  container-type: inline-size;
+  margin-block: auto;
+}
+
+.menu-heading {
+  position: relative;
+  margin: 0 0 clamp(28px, 5dvh, 52px);
+  padding-block: 14px 19px;
+  border-block: 2px solid var(--lcd-dark);
+  font-family: var(--display-font);
+  font-size: clamp(2.5rem, 24cqi, 5.25rem);
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.menu-heading:focus {
+  outline: none;
+}
+
+.menu-heading__subtitle {
+  display: block;
+  margin-block-start: 9px;
+  font-size: clamp(1.05rem, 10.1cqi, 2.15rem);
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.menu-actions {
+  display: grid;
+  gap: clamp(10px, 1.8dvh, 15px);
+}
+
+.menu-button {
+  --button-face: var(--lcd-medium-light);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-block-size: clamp(46px, 7.5dvh, 62px);
+  inline-size: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border: 2px solid var(--lcd-dark);
+  border-radius: 0;
+  background: var(--button-face);
+  box-shadow: 0 3px 0 var(--lcd-dark);
+  color: var(--lcd-dark);
+  cursor: pointer;
+  font: 700 clamp(1rem, 5.7cqi, 1.25rem)/1.2 system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.menu-button--primary {
+  --button-face: var(--lcd-medium-dark);
+  color: var(--lcd-light);
+}
+
+.menu-button--primary,
+.menu-button--back {
+  margin-block-start: 6px;
+}
+
+@media (hover: hover) {
+  .menu-button:hover {
+    background: var(--lcd-medium-dark);
+    color: var(--lcd-light);
+  }
+
+  .menu-button--primary:hover {
+    background: var(--lcd-dark);
+  }
+}
+
+.menu-button:focus-visible {
+  outline: 2px dashed var(--lcd-dark);
+  outline-offset: 3px;
+}
+
+.menu-button:active {
+  transform: translateY(3px);
+  box-shadow: none;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+}
+
+.bug-icon {
+  position: relative;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: 0 0 18px;
+}
+
+.bug-icon::before {
+  content: '';
+  position: absolute;
+  inset: 4px 4px 2px;
+  border: 2px solid currentColor;
+  border-radius: 4px 4px 2px 2px;
+  background: linear-gradient(90deg, transparent 2px, currentColor 2px 4px, transparent 4px);
+}
+
+.bug-icon::after {
+  content: '';
+  position: absolute;
+  inset: 1px auto auto 5px;
+  inline-size: 2px;
+  block-size: 2px;
+  background: currentColor;
+  box-shadow:
+    6px 0, -4px 5px, 10px 5px, -4px 9px, 10px 9px, -4px 13px, 10px 13px;
+}
+
+.menu-footer {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-block-start: 1px solid var(--lcd-medium-dark);
+  padding-block-start: 9px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.menu-version {
+  margin-inline-start: auto;
+  font-family: var(--display-font);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+@media (min-width: 500px) {
+  body {
+    padding-block: max(16px, env(safe-area-inset-top, 0px))
+      max(16px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .game-shell {
+    --game-height: min(820px, calc(100dvh - 32px));
+  }
+
+  .menu-screen {
+    padding-block: 32px 18px;
+  }
+
+  .menu-screen::before {
+    inset-block: 8px;
+  }
+}
