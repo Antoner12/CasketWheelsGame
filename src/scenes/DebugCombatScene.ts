@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { createSprites } from '../art';
+import { CASKET_SPRITE, ENEMY_SPRITE } from '../art';
 import { EFFECTS, MAX_HP, SYMBOLS, getOutcome, randomSymbol, resolveRoll } from '../combat';
 import type { Health, Outcome, Roll } from '../combat';
 import { AMBER, BLUE, INK, MUTED, backdrop, button, label, panel } from '../ui';
@@ -28,11 +28,10 @@ export class DebugCombatScene extends Phaser.Scene {
   create() {
     this.health = { player: MAX_HP, enemy: MAX_HP };
     this.spinning = false;
-    createSprites(this);
     backdrop(this, 'ТЕСТОВЫЙ БОЙ');
 
-    this.playerHud = this.fighter(50, 'Гроб', 'coffin', AMBER, 0xffc279);
-    this.enemyHud = this.fighter(420, 'Entity 1', 'entity', BLUE, 0x8edaff);
+    this.playerHud = this.fighter(50, 'Гроб', CASKET_SPRITE, AMBER, 0xffc279);
+    this.enemyHud = this.fighter(420, 'Entity 1', ENEMY_SPRITE, BLUE, 0x8edaff);
     label(this, 400, 207, 'VS', 19, MUTED, true).setOrigin(0.5);
 
     panel(this, 50, 329, 700, 271, 0x1e1e2c, 0x494355);
@@ -55,7 +54,7 @@ export class DebugCombatScene extends Phaser.Scene {
     panel(this, x, 102, 330, 207, 0x1d1d2b, 0x494355);
     label(this, x + 20, 118, name, 25, color, true);
     this.add.ellipse(x + 165, 232, 221, 22, 0x151521);
-    this.add.image(x + 165, 198, sprite).setScale(8);
+    this.add.image(x + 165, 207, sprite).setScale(4);
 
     const hp = label(this, x + 310, 278, '', 18, INK, true).setOrigin(1, 0.5);
     const segments = Array.from({ length: MAX_HP }, (_, index) =>

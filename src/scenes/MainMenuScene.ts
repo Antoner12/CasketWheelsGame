@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { createSprites } from '../art';
+import { CASKET_SPRITE, ENEMY_SPRITE } from '../art';
 import { AMBER, BLUE, backdrop, button, label, panel } from '../ui';
 import { DebugCombatScene } from './DebugCombatScene';
 
@@ -8,8 +8,12 @@ export class MainMenuScene extends Phaser.Scene {
     super('MainMenuScene');
   }
 
+  preload() {
+    this.load.image(CASKET_SPRITE, `sprites/${CASKET_SPRITE}.png`);
+    this.load.image(ENEMY_SPRITE, `sprites/${ENEMY_SPRITE}.png`);
+  }
+
   create() {
-    createSprites(this);
     backdrop(this, 'ГЛАВНОЕ МЕНЮ');
 
     this.add.text(49, 112, 'ГРОБ\nНА КОЛЁСИКАХ', {
@@ -46,8 +50,8 @@ export class MainMenuScene extends Phaser.Scene {
     artwork.lineStyle(2, 0x6a4846);
     artwork.strokeCircle(531, 438, 110);
 
-    this.add.image(610, 245, 'entity').setScale(9);
-    this.add.image(530, 423, 'coffin').setScale(10);
+    this.add.image(610, 245, ENEMY_SPRITE).setScale(6);
+    this.add.image(530, 423, CASKET_SPRITE).setScale(6);
     label(this, 722, 326, 'ENTITY 1', 17, BLUE, true).setOrigin(1, 0.5);
     label(this, 420, 522, 'ГРОБ', 17, AMBER, true).setOrigin(0, 0.5);
   }
