@@ -1,0 +1,281 @@
+.combat-screen {
+  --reel-height: clamp(55px, 9.5dvh, 68px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(9px, 1.8dvh, 15px);
+  min-block-size: inherit;
+  padding: calc(env(safe-area-inset-top, 0px) + 15px) clamp(12px, 4.5vw, 20px)
+    calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+
+.combat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block-end: 6px;
+  border-block-end: 2px solid var(--lcd-dark);
+}
+
+.combat-header h1 {
+  margin: 0;
+  font: 700 clamp(1.7rem, 9vw, 2.45rem)/1 var(--display-font);
+  text-transform: uppercase;
+}
+
+.combat-header h1:focus {
+  outline: none;
+}
+
+.combat-result {
+  margin: 0;
+}
+
+.combat-result:not(:empty) {
+  padding: 5px 8px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  font-weight: 700;
+}
+
+.combat-fighters,
+.combat-debug__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fighter {
+  display: grid;
+  grid-template-rows: 1fr auto auto auto;
+  place-items: center;
+  gap: 4px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--lcd-dark);
+  background: var(--lcd-medium-light);
+  text-align: center;
+}
+
+.fighter__name {
+  margin: 0;
+  font: 700 1.2rem/1.1 var(--display-font);
+  overflow-wrap: anywhere;
+}
+
+.fighter__portrait {
+  position: relative;
+  inline-size: 96px;
+  block-size: 96px;
+}
+
+.fighter__sprite {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.fighter--down .fighter__sprite {
+  opacity: 0.45;
+}
+
+.fighter__hp {
+  margin: 0;
+  font-size: 0.825rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.fighter__meter {
+  appearance: none;
+  border: 1px solid var(--lcd-dark);
+  inline-size: 100%;
+  block-size: 8px;
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+}
+
+.fighter__meter::-webkit-progress-bar {
+  background: var(--lcd-light);
+}
+
+.fighter__meter::-webkit-progress-value {
+  background: var(--lcd-dark);
+}
+
+.fighter__meter::-moz-progress-bar {
+  background: var(--lcd-dark);
+}
+
+.fighter-float {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 9px;
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font: 700 2.2rem/1 var(--display-font);
+  text-shadow: -2px 0 var(--lcd-light), 2px 0 var(--lcd-light),
+    0 -2px var(--lcd-light), 0 2px var(--lcd-light);
+}
+
+.fighter-float--damage {
+  color: #962e2a;
+}
+
+.fighter-float--heal {
+  color: #245c2e;
+}
+
+.combat-machine {
+  display: grid;
+  gap: 8px;
+  padding: 8px 8px 11px;
+  border: 2px solid var(--lcd-dark);
+  background: var(--lcd-medium-light);
+}
+
+.combat-reels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reel {
+  overflow: hidden;
+  block-size: calc(var(--reel-height) + 4px);
+  border: 2px solid var(--lcd-medium-dark);
+  background: var(--lcd-light);
+}
+
+.reel--matched {
+  border-color: var(--lcd-dark);
+  box-shadow: inset 0 -4px 0 var(--lcd-medium-dark);
+}
+
+.reel__tape {
+  display: block;
+  will-change: transform;
+}
+
+.reel-face {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  block-size: var(--reel-height);
+}
+
+.reel-face__glyph {
+  font-size: clamp(1.4rem, 5dvh, 2rem);
+  line-height: 1;
+}
+
+.reel-face__code {
+  font: 700 0.85rem/1 var(--display-font);
+}
+
+.combat-screen .menu-button {
+  min-block-size: 44px;
+}
+
+.combat-screen .spin-button {
+  margin-block-start: 0;
+  padding: 4px 12px;
+  font: 700 1.65rem/1 var(--display-font);
+  letter-spacing: 0.04em;
+}
+
+.combat-screen .menu-button:disabled {
+  transform: none;
+  background: var(--lcd-medium-light);
+  border-color: var(--lcd-medium-dark);
+  box-shadow: none;
+  color: var(--lcd-dark);
+  cursor: default;
+}
+
+.combat-machine--busy .spin-button {
+  outline: 1px dashed var(--lcd-medium-dark);
+  outline-offset: -5px;
+}
+
+.combat-journal {
+  min-block-size: 87px;
+  padding: 6px 9px;
+  border-inline-start: 2px solid var(--lcd-medium-dark);
+  background: color-mix(in srgb, var(--lcd-light), var(--lcd-medium-light) 35%);
+}
+
+.combat-journal h2 {
+  margin: 0 0 4px;
+  font: 700 1rem/1.1 var(--display-font);
+  text-transform: uppercase;
+}
+
+.combat-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.825rem;
+  line-height: 1.3;
+}
+
+.combat-log-empty {
+  margin: 0;
+  font-size: 0.825rem;
+}
+
+.combat-debug {
+  min-inline-size: 0;
+  margin: auto 0 0;
+  padding: 6px 8px 10px;
+  border: 1px dashed var(--lcd-medium-dark);
+}
+
+.combat-debug legend {
+  padding-inline: 5px;
+  font: 700 1rem/1 var(--display-font);
+  text-transform: uppercase;
+}
+
+.combat-debug .menu-button {
+  border-width: 1px;
+  background: var(--lcd-light);
+  box-shadow: 0 2px 0 var(--lcd-medium-dark);
+  font-size: 0.8125rem;
+  padding: 5px 6px;
+}
+
+@media (hover: hover) {
+  .combat-debug .menu-button:enabled:hover {
+    background: var(--lcd-medium-dark);
+    color: var(--lcd-light);
+  }
+}
+
+.combat-debug .menu-button:enabled:active {
+  transform: translateY(2px);
+  background: var(--lcd-dark);
+  box-shadow: none;
+  color: var(--lcd-light);
+}
+
+@media (max-width: 359px), (max-height: 715px) {
+  .fighter__portrait {
+    inline-size: 64px;
+    block-size: 64px;
+  }
+}
+
+@media (min-width: 500px) {
+  .combat-screen {
+    padding-block: 15px 16px;
+  }
+}

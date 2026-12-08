@@ -1,7 +1,7 @@
 import { sceneKeys } from '../config';
+import { testCombatants } from '../encounters/test-battle';
+import type { CombatSceneData } from './CombatScene';
 import { MenuScene } from './MenuScene';
-
-export const BATTLE_REQUESTED = 'battle:requested';
 
 export class DebugMenuScene extends MenuScene {
   constructor() {
@@ -9,15 +9,22 @@ export class DebugMenuScene extends MenuScene {
   }
 
   create() {
-    const menu = this.showMenu({
+    this.showMenu({
       title: 'Дебаг',
       actions: [
         {
           label: 'Битва',
-          onPress: () => {
-            this.game.events.emit(BATTLE_REQUESTED);
-            menu.setStatus('Боевая сцена пока недоступна.');
-          },
+          onPress: () => this.scene.start(sceneKeys.combat, {
+            participants: testCombatants,
+            portraits: {
+              player: 'sprites/CasketDummy.png',
+              opponent: 'sprites/Enemy_entity1.png',
+            },
+            debug: {
+              returnScene: sceneKeys.debugMenu,
+              playerHealLabel: 'Вылечить Гроб',
+            },
+          } satisfies CombatSceneData),
         },
         { label: 'Магазин' },
         { label: 'Лагерь' },

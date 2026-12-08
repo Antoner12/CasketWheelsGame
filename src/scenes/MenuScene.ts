@@ -10,7 +10,5 @@ export abstract class MenuScene extends Phaser.Scene {
     const menu = mountMenu(host, options);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, menu.remove);
     menu.title.focus();
-
-    return menu;
   }
 }
