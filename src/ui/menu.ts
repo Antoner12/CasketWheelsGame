@@ -1,34 +1,11 @@
 import { version } from '../../package.json';
-
-interface MenuAction {
-  label: string;
-  style?: 'primary' | 'back';
-  icon?: 'bug';
-  onPress?: () => void;
-}
+import { createButton } from './button';
+import type { ButtonOptions } from './button';
 
 export interface MenuOptions {
   title: string;
   subtitle?: string;
-  actions: readonly MenuAction[];
-}
-
-function createMenuButton(action: MenuAction): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'menu-button';
-  if (action.style) button.classList.add(`menu-button--${action.style}`);
-
-  if (action.icon === 'bug') {
-    const icon = document.createElement('span');
-    icon.className = 'bug-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    button.append(icon);
-  }
-  button.append(action.label);
-
-  if (action.onPress) button.addEventListener('click', action.onPress);
-  return button;
+  actions: readonly ButtonOptions[];
 }
 
 export function mountMenu(host: HTMLElement, options: MenuOptions) {
@@ -55,16 +32,14 @@ export function mountMenu(host: HTMLElement, options: MenuOptions) {
   const nav = document.createElement('nav');
   nav.className = 'menu-actions';
   nav.setAttribute('aria-labelledby', title.id);
-  nav.append(...options.actions.map(createMenuButton));
+  nav.append(...options.actions.map(createButton));
 
   const footer = document.createElement('footer');
   footer.className = 'menu-footer';
-  const status = document.createElement('span');
-  status.setAttribute('role', 'status');
   const build = document.createElement('span');
   build.className = 'menu-version';
   build.textContent = `v${version}`;
-  footer.append(status, build);
+  footer.append(build);
 
   content.append(title, nav);
   screen.append(content, footer);
@@ -72,9 +47,6 @@ export function mountMenu(host: HTMLElement, options: MenuOptions) {
 
   return {
     title,
-    setStatus(message: string) {
-      status.textContent = message;
-    },
     remove() {
       screen.remove();
     },
