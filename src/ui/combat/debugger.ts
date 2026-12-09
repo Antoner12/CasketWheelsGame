@@ -1,6 +1,6 @@
 import type { CombatState } from '../../combat/combat-system';
 import { MAX_STRENGTH } from '../../combat/entity';
-import type { OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
+import type { CombatRole, OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
 import type { SlotDistribution } from '../../combat/slots';
 import { symbolsByMode } from '../../combat/symbols';
 import type { SlotMode, SlotSymbol, SpinMultiplier } from '../../combat/symbols';
@@ -9,6 +9,10 @@ import { symbolFaces } from './reels';
 import './debugger.css';
 
 interface DebuggerActions {
+  exit: () => void;
+  restart: (keepStats: boolean) => void;
+  restore: (role: CombatRole) => void;
+  playerHealLabel: string;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
   editOpponent: (key: keyof OpponentStatEdit, value: number) => void;
   force: (symbol: SlotSymbol, multiplier: SpinMultiplier) => void;
@@ -132,6 +136,34 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force']) {
   };
 }
 
+function createBattleControls(actions: DebuggerActions) {
+  const healPlayer = createButton({ label: actions.playerHealLabel, onPress: () => actions.restore('player') });
+  const healOpponent = createButton({ label: 'Вылечить врага', onPress: () => actions.restore('opponent') });
+  const restartKeepingStats = createButton({
+    label: 'Перезапустить бой (без сброса stats)',
+    onPress: () => actions.restart(true),
+  });
+  restartKeepingStats.classList.add('debugger-controls__wide');
+
+  const element = document.createElement('div');
+  element.className = 'debugger-controls';
+  element.append(
+    createButton({ label: 'Выйти', onPress: actions.exit }),
+    createButton({ label: 'Перезапустить бой', onPress: () => actions.restart(false) }),
+    healPlayer,
+    healOpponent,
+    restartKeepingStats,
+  );
+
+  return {
+    element,
+    setBusy(busy: boolean) {
+      healPlayer.disabled = busy;
+      healOpponent.disabled = busy;
+    },
+  };
+}
+
 export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, actions: DebuggerActions) {
   const element = document.createElement('aside');
   element.className = 'combat-debugger';
@@ -161,7 +193,10 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
         <h3 id="debugger-force-title">Forced Spins</h3>
         <div class="debugger-forces-group"></div>
       </section>
-    </div>`;
+    </div>
+    <section class="debugger-battle-controls" aria-labelledby="debugger-controls-title">
+      <h3 id="debugger-controls-title">Управление боем</h3>
+    </section>`;
 
   const playerStats = createStatEditor(state.player.name, playerFields, actions.editPlayer);
   const opponentStats = createStatEditor(state.opponent.name, opponentFields, actions.editOpponent);
@@ -173,6 +208,9 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
   const normalForces = createForceGroup('normal', actions.force);
   const stunForces = createForceGroup('stun', actions.force);
   element.querySelector('.debugger-forces-group')!.append(normalForces.element, stunForces.element);
+
+  const controls = createBattleControls(actions);
+  element.querySelector('.debugger-battle-controls')!.append(controls.element);
 
   const playerLuck = element.querySelector('[data-metric="player-luck"]')!;
   const enemyLuck = element.querySelector('[data-metric="enemy-luck"]')!;
@@ -208,6 +246,7 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
       const canSpin = !busy && state.status === 'ongoing';
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
+      controls.setBusy(busy);
     },
     remove() {
       element.remove();

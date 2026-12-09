@@ -13,6 +13,7 @@ export interface CombatSceneData {
   participants: { player: PlayerEntityInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
   portraits: Record<CombatRole, string>;
+  landscape?: string;
   debug?: {
     returnScene: string;
     playerHealLabel: string;
@@ -44,26 +45,25 @@ export class CombatScene extends Phaser.Scene {
     const host = document.getElementById('scene-ui');
     if (!host) throw new Error('Missing combat host');
 
-    const { portraits, debug } = this.encounter;
-    this.view = mountCombatView(host, this.combat.state, portraits, () => { void this.runTurn(); }, debug && {
-      playerHealLabel: debug.playerHealLabel,
-      exit: () => {
-        this.cancelTurn();
-        this.scene.start(debug.returnScene);
-      },
-      restart: () => this.restartBattle(),
-      restore: (role) => {
-        if (this.turn) return;
-        this.combat.restoreHealth(role);
-        this.renderCombat();
-      },
-    });
+    const { portraits, landscape, debug } = this.encounter;
+    this.view = mountCombatView(host, this.combat.state, portraits, () => { void this.runTurn(); }, landscape);
 
     if (debug) {
       const workspace = host.closest<HTMLElement>('.game-workspace');
       if (!workspace) throw new Error('Missing game workspace');
 
       this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, {
+        playerHealLabel: debug.playerHealLabel,
+        exit: () => {
+          this.cancelTurn();
+          this.scene.start(debug.returnScene);
+        },
+        restart: (keepStats) => this.restartBattle(keepStats),
+        restore: (role) => {
+          if (this.turn) return;
+          this.combat.restoreHealth(role);
+          this.renderCombat();
+        },
         editPlayer: (key, value) => {
           if (this.turn) return;
           this.combat.updatePlayer({ [key]: value });
@@ -101,9 +101,9 @@ export class CombatScene extends Phaser.Scene {
     turn?.abort();
   }
 
-  private restartBattle() {
+  private restartBattle(keepStats: boolean) {
     this.cancelTurn();
-    this.combat.restart();
+    this.combat.restart({ keepStats });
     this.view.clearReels();
     this.view.updateLog(this.combat.history);
     this.renderCombat();

@@ -1,4 +1,5 @@
 .combat-screen {
+  --damage-ink: #962e2a;
   --reel-height: clamp(55px, 9.5dvh, 68px);
   display: flex;
   flex-direction: column;
@@ -18,7 +19,11 @@
 }
 
 .combat-header h1 {
+  flex: 1;
+  min-inline-size: 0;
   margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
   font: 700 clamp(1.7rem, 9vw, 2.45rem)/1 var(--display-font);
   text-transform: uppercase;
 }
@@ -28,7 +33,12 @@
 }
 
 .combat-result {
+  flex-shrink: 0;
   margin: 0;
+}
+
+.combat-result:empty {
+  display: none;
 }
 
 .combat-result:not(:empty) {
@@ -38,30 +48,72 @@
   font-weight: 700;
 }
 
-.combat-fighters,
-.combat-debug__actions {
+.combat-stage {
+  display: grid;
+  gap: 7px;
+}
+
+.combat-health {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  align-items: baseline;
+  padding-inline: 5px;
 }
 
-.fighter {
-  display: grid;
-  grid-template-rows: 1fr auto auto auto;
-  place-items: center;
+.combat-hp {
+  display: flex;
+  align-items: baseline;
   gap: 4px;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 7px 8px;
-  border: 1px solid var(--lcd-dark);
-  background: var(--lcd-medium-light);
-  text-align: center;
+  font: 700 1rem/1 var(--display-font);
+  font-variant-numeric: tabular-nums;
 }
 
-.fighter__name {
-  margin: 0;
-  font: 700 1.2rem/1.1 var(--display-font);
-  overflow-wrap: anywhere;
+.combat-hp strong {
+  font-size: 1.65rem;
+}
+
+.combat-hp:last-child {
+  justify-self: end;
+}
+
+.combat-hp--critical {
+  color: var(--damage-ink);
+  animation: combat-hp-shake 300ms ease-out;
+}
+
+@keyframes combat-hp-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-2px); }
+  40%, 80% { transform: translateX(2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-hp--critical {
+    animation: none;
+  }
+}
+
+.combat-arena {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  aspect-ratio: 2 / 1;
+  padding: 0 6% 8%;
+  border: 1px solid var(--lcd-medium-dark);
+  background: linear-gradient(var(--lcd-medium-light) 84%, var(--lcd-medium-dark) 84% 85%,
+    var(--lcd-medium-light) 85%);
+}
+
+.combat-arena__landscape {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
 }
 
 .fighter__portrait {
@@ -82,34 +134,6 @@
   opacity: 0.45;
 }
 
-.fighter__hp {
-  margin: 0;
-  font-size: 0.825rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.fighter__meter {
-  appearance: none;
-  border: 1px solid var(--lcd-dark);
-  inline-size: 100%;
-  block-size: 8px;
-  background: var(--lcd-light);
-  color: var(--lcd-dark);
-}
-
-.fighter__meter::-webkit-progress-bar {
-  background: var(--lcd-light);
-}
-
-.fighter__meter::-webkit-progress-value {
-  background: var(--lcd-dark);
-}
-
-.fighter__meter::-moz-progress-bar {
-  background: var(--lcd-dark);
-}
-
 .fighter-float {
   position: absolute;
   z-index: 1;
@@ -123,7 +147,7 @@
 }
 
 .fighter-float--damage {
-  color: #962e2a;
+  color: var(--damage-ink);
 }
 
 .fighter-float--heal {
@@ -151,7 +175,8 @@
   overflow: hidden;
   block-size: calc(var(--reel-height) + 4px);
   border: 2px solid var(--lcd-medium-dark);
-  background: var(--lcd-light);
+  background: linear-gradient(to bottom, var(--lcd-medium-dark), var(--lcd-light) 29% 71%,
+    var(--lcd-medium-dark));
 }
 
 .reel--matched {
@@ -232,39 +257,42 @@
   font-size: 0.825rem;
 }
 
-.combat-debug {
-  min-inline-size: 0;
-  margin: auto 0 0;
-  padding: 6px 8px 10px;
-  border: 1px dashed var(--lcd-medium-dark);
+.combat-player {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-block-start: 9px;
+  border-block-start: 1px solid var(--lcd-medium-dark);
 }
 
-.combat-debug legend {
-  padding-inline: 5px;
-  font: 700 1rem/1 var(--display-font);
-  text-transform: uppercase;
+.combat-player__name {
+  font: 700 1.25rem/1 var(--display-font);
+  overflow-wrap: anywhere;
 }
 
-.combat-debug .menu-button {
-  border-width: 1px;
-  background: var(--lcd-light);
-  box-shadow: 0 2px 0 var(--lcd-medium-dark);
-  font-size: 0.8125rem;
-  padding: 5px 6px;
+.combat-player__resources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 4px 15px;
+  margin: 0;
 }
 
-@media (hover: hover) {
-  .combat-debug .menu-button:enabled:hover {
-    background: var(--lcd-medium-dark);
-    color: var(--lcd-light);
-  }
+.combat-player__resources > div {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
 }
 
-.combat-debug .menu-button:enabled:active {
-  transform: translateY(2px);
-  background: var(--lcd-dark);
-  box-shadow: none;
-  color: var(--lcd-light);
+.combat-player__resources dt {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.combat-player__resources dd {
+  margin: 0;
+  font: 700 1.1rem/1 var(--display-font);
 }
 
 @media (max-width: 359px), (max-height: 715px) {
@@ -278,10 +306,6 @@
   .combat-screen {
     padding-block: 15px 16px;
   }
-}
-
-.combat-fighters {
-  position: relative;
 }
 
 .fighter__stun {

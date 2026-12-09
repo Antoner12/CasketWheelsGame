@@ -2,6 +2,7 @@ import { createOpponent, createPlayer, withHp } from './entity.ts';
 import type {
   CombatEntity,
   CombatRole,
+  OpponentEntity,
   OpponentEntityInit,
   OpponentStatEdit,
   PlayerEntity,
@@ -17,7 +18,7 @@ export type CombatStatus = 'ongoing' | 'victory' | 'defeat';
 
 export interface CombatState {
   readonly player: PlayerEntity;
-  readonly opponent: CombatEntity;
+  readonly opponent: OpponentEntity;
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
 }
@@ -166,12 +167,18 @@ export class CombatSystem {
     this.currentState = Object.freeze({ ...this.state, [role]: withHp(entity, entity.maxHp) });
   }
 
-  restart(): void {
-    this.currentState = this.initialState;
+  restart({ keepStats = false }: { keepStats?: boolean } = {}): void {
+    const { player, opponent } = this.state;
+    this.currentState = keepStats ? Object.freeze({
+      player: withHp(player, player.maxHp),
+      opponent: withHp(opponent, opponent.maxHp),
+      stunSpinsRemaining: 0,
+      status: 'ongoing',
+    }) : this.initialState;
     this.recentSpins = Object.freeze([]);
   }
 
-  private updateParticipants(player: PlayerEntity, opponent: CombatEntity): void {
+  private updateParticipants(player: PlayerEntity, opponent: OpponentEntity): void {
     const status = this.state.status === 'ongoing' ? getStatus(player, opponent) : this.state.status;
     this.currentState = Object.freeze({ ...this.state, player, opponent, status });
   }
