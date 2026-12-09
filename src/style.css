@@ -19,13 +19,18 @@ body {
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 
+.game-workspace {
+  --game-width: 420px;
+  inline-size: min(100%, var(--game-width));
+}
+
 .game-shell {
   --game-height: 100vh;
   --game-height: 100dvh;
   min-block-size: var(--game-height);
   position: relative;
   isolation: isolate;
-  inline-size: min(100%, 420px);
+  inline-size: 100%;
   background: var(--lcd-light);
 }
 

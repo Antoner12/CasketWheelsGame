@@ -1,12 +1,25 @@
-import type { SpinSymbols, SlotSymbol } from '../../combat/symbols';
+import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
 import { playAnimation, reducedMotion } from './animation';
 
-export const symbolFaces = {
-  ATK: { glyph: '⚔️', label: 'Атака' },
-  DMG: { glyph: '💀', label: 'Урон' },
-  HEAL: { glyph: '✚', label: 'Лечение' },
-  MISS: { glyph: '🗑️', label: 'Промах' },
-} satisfies Record<SlotSymbol, { glyph: string; label: string }>;
+interface SymbolFace {
+  readonly glyph: string;
+  readonly label: string;
+  readonly code: string;
+  readonly notice?: string;
+}
+
+export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
+  ATK: { glyph: '⚔️', label: 'Player Attack', code: 'ATK' },
+  STUN: { glyph: '⚰️', label: 'Player Secondary Ability (Stun)', code: 'STUN' },
+  DMG: { glyph: '💀', label: 'Enemy Attack', code: 'DMG' },
+  ENEMY_ABILITY: {
+    glyph: '✦💀', label: 'Enemy Secondary Ability', code: 'E-ABI', notice: 'Враг применяет способность',
+  },
+  ENV: { glyph: '🌐', label: 'Environmental', code: 'ENV', notice: 'Событие локации' },
+  XP: { glyph: '🤔', label: 'Обдумать тактику', code: 'XP' },
+  RUB: { glyph: '💵', label: 'Схватить деньгу', code: 'RUB' },
+  POWER_ATK: { glyph: '⚔️', label: 'Усиленная атака', code: 'ATK+' },
+};
 
 function createFace(symbol?: SlotSymbol): HTMLSpanElement {
   const face = document.createElement('span');
@@ -20,7 +33,7 @@ function createFace(symbol?: SlotSymbol): HTMLSpanElement {
   if (symbol) {
     const code = document.createElement('span');
     code.className = 'reel-face__code';
-    code.textContent = symbol;
+    code.textContent = symbolFaces[symbol].code;
     face.append(code);
   }
 
@@ -34,7 +47,7 @@ function createReel(index: number) {
   function show(symbol?: SlotSymbol) {
     element.replaceChildren(createFace(symbol));
     element.setAttribute('aria-label', symbol
-      ? `Барабан ${index + 1}: ${symbol}, ${symbolFaces[symbol].label}`
+      ? `Барабан ${index + 1}: ${symbolFaces[symbol].label}`
       : `Барабан ${index + 1}: пусто`);
   }
 
@@ -49,13 +62,12 @@ function createReel(index: number) {
     markMatched(matched: boolean) {
       element.classList.toggle('reel--matched', matched);
     },
-    async roll(symbol: SlotSymbol, signal: AbortSignal) {
+    async roll(symbol: SlotSymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
       element.classList.remove('reel--matched');
 
       if (!reducedMotion()) {
         const tape = document.createElement('span');
         tape.className = 'reel__tape';
-        const cycle = Object.keys(symbolFaces) as SlotSymbol[];
         const sequence = [...cycle.slice(index), ...cycle, symbol];
         tape.append(...sequence.map(createFace));
         element.replaceChildren(tape);
@@ -83,7 +95,7 @@ export function createReels() {
     element,
     clear: () => reels.forEach((reel) => reel.clear()),
     markMatches: (multiplier: number) => reels.forEach((reel, index) => reel.markMatched(index < multiplier)),
-    roll: (symbols: SpinSymbols, signal: AbortSignal) =>
-      Promise.all(reels.map((reel, index) => reel.roll(symbols[index], signal))),
+    roll: (symbols: SpinSymbols, cycle: readonly SlotSymbol[], signal: AbortSignal) =>
+      Promise.all(reels.map((reel, index) => reel.roll(symbols[index], cycle, signal))),
   };
 }

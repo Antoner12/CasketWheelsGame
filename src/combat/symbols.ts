@@ -1,17 +1,29 @@
-import type { CombatRole } from './entity.ts';
+export const slotWeights = {
+  normal: {
+    ATK: 300,
+    STUN: 50,
+    DMG: 300,
+    ENEMY_ABILITY: 50,
+    ENV: 50,
+  },
+  stun: {
+    XP: 33,
+    RUB: 33,
+    POWER_ATK: 33,
+  },
+} as const;
 
-interface SlotDefinition {
-  readonly probability: number;
-  readonly target: CombatRole | null;
-  readonly hpChange: number;
-}
+export const luckConfig = {
+  attack: { step: 10, minimum: 200 },
+  ability: { step: 5, minimum: 25 },
+} as const;
 
-export const slotDefinitions = {
-  ATK: { probability: 0.25, target: 'opponent', hpChange: -2 },
-  DMG: { probability: 0.25, target: 'player', hpChange: -2 },
-  HEAL: { probability: 0.25, target: 'player', hpChange: 1 },
-  MISS: { probability: 0.25, target: null, hpChange: 0 },
-} as const satisfies Record<string, SlotDefinition>;
-
-export type SlotSymbol = keyof typeof slotDefinitions;
+export type SlotMode = keyof typeof slotWeights;
+export type SlotSymbol = keyof typeof slotWeights.normal | keyof typeof slotWeights.stun;
 export type SpinSymbols = readonly [SlotSymbol, SlotSymbol, SlotSymbol];
+export type SpinMultiplier = 1 | 2 | 3;
+
+export const symbolsByMode = {
+  normal: Object.keys(slotWeights.normal) as (keyof typeof slotWeights.normal)[],
+  stun: Object.keys(slotWeights.stun) as (keyof typeof slotWeights.stun)[],
+} satisfies Record<SlotMode, readonly SlotSymbol[]>;

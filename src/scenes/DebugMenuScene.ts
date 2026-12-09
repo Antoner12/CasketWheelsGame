@@ -1,5 +1,5 @@
 import { sceneKeys } from '../config';
-import { testCombatants } from '../encounters/test-battle';
+import { testCombatants, testLocation } from '../encounters/test-battle';
 import type { CombatSceneData } from './CombatScene';
 import { MenuScene } from './MenuScene';
 
@@ -16,6 +16,7 @@ export class DebugMenuScene extends MenuScene {
           label: 'Битва',
           onPress: () => this.scene.start(sceneKeys.combat, {
             participants: testCombatants,
+            location: testLocation,
             portraits: {
               player: 'sprites/CasketDummy.png',
               opponent: 'sprites/Enemy_entity1.png',
