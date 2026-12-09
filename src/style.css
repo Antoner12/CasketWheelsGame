@@ -15,6 +15,7 @@ body {
   min-block-size: 100vh;
   min-block-size: 100dvh;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: center;
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }

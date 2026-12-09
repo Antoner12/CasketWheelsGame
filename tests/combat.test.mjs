@@ -19,7 +19,10 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       id: 'casket', name: 'Casket', str: 2, lck: 0, def: 0, atk: 2, maxHp: 10, currentHp: 10,
       xp: 0, rub: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
-    opponent: { id: 'entity-1', name: 'Entity 1', maxHp: 10, currentHp: 10, atk: 2, lck: 0, def: 0 },
+    opponent: {
+      id: 'entity-1', name: 'Дамми Враг', instrumentalName: 'Дамми Врагом',
+      maxHp: 10, currentHp: 10, atk: 2, lck: 0, def: 0,
+    },
     stunSpinsRemaining: 0,
     status: 'ongoing',
   });
@@ -295,6 +298,39 @@ test('restart restores initial statistics, resources, HP, Stun and history', () 
   assert.equal(battle.slotMode, 'normal');
   assert.deepEqual(battle.history, []);
   assert.equal(battle.slotDistribution.effectiveLuck, 0);
+});
+
+test('restart with current stats refills HP and clears battle effects and history', () => {
+  const battle = createTestBattle();
+  const original = battle.state;
+  battle.updatePlayer({ str: 3, def: 1, lck: 4, currentHp: 6, xp: 9, rub: 40 });
+  battle.updateOpponent({ maxHp: 17, atk: 5, lck: 2, def: 2, currentHp: 3 });
+  forced(battle, 'STUN');
+  forced(battle, 'XP', 3);
+  battle.updatePlayer({ currentHp: 0 });
+  assert.equal(battle.state.status, 'defeat');
+  assert.equal(battle.state.stunSpinsRemaining, 2);
+  const { player, opponent } = battle.state;
+
+  battle.restart({ keepStats: true });
+  assert.deepEqual(battle.state, {
+    player: { ...player, currentHp: 15 },
+    opponent: { ...opponent, currentHp: 17 },
+    stunSpinsRemaining: 0,
+    status: 'ongoing',
+  });
+  assert.equal(battle.slotMode, 'normal');
+  assert.equal(battle.slotDistribution.effectiveLuck, 2);
+  assert.deepEqual(battle.history, []);
+  assert.equal(forced(battle, 'ATK', 1).hpChange, -1);
+
+  battle.restart();
+  assert.deepEqual(battle.state, original);
+});
+
+test('enemies without a localized instrumental name fall back to their display name', () => {
+  const opponent = createOpponent({ id: 'o', name: 'Dummy', atk: 2, maxHp: 10 });
+  assert.equal(opponent.instrumentalName, 'Dummy');
 });
 
 test('normalizes initial HP and detects a defeat caused by setting HP to zero', () => {

@@ -17,6 +17,10 @@ export interface PlayerEntity extends CombatEntity {
   readonly spentStatPoints: number;
 }
 
+export interface OpponentEntity extends CombatEntity {
+  readonly instrumentalName: string;
+}
+
 export type CombatRole = 'player' | 'opponent';
 export type PrimaryStat = 'str' | 'lck' | 'def';
 
@@ -34,7 +38,7 @@ export interface PlayerEntityInit {
 
 export type OpponentEntityInit =
   Pick<CombatEntity, 'id' | 'name' | 'atk' | 'maxHp'> &
-  Partial<Pick<CombatEntity, 'lck' | 'def' | 'currentHp'>>;
+  Partial<Pick<OpponentEntity, 'lck' | 'def' | 'currentHp' | 'instrumentalName'>>;
 
 export type PlayerStatEdit = Partial<Pick<PlayerEntity, PrimaryStat | 'currentHp' | 'xp' | 'rub'>>;
 export type OpponentStatEdit = Partial<Pick<CombatEntity, 'lck' | 'atk' | 'def' | 'maxHp' | 'currentHp'>>;
@@ -85,14 +89,14 @@ export function createPlayer({
 }
 
 export function createOpponent({
-  id, name, lck = 0, atk, def = 0, maxHp, currentHp = maxHp,
-}: OpponentEntityInit): CombatEntity {
+  id, name, instrumentalName = name, lck = 0, atk, def = 0, maxHp, currentHp = maxHp,
+}: OpponentEntityInit): OpponentEntity {
   validateStat('LCK', lck, Number.MIN_SAFE_INTEGER);
   validateStat('ATK', atk);
   validateStat('DEF', def);
   validateStat('Maximum HP', maxHp, 1);
 
-  return withHp({ id, name, lck, atk, def, maxHp, currentHp }, currentHp);
+  return withHp({ id, name, instrumentalName, lck, atk, def, maxHp, currentHp }, currentHp);
 }
 
 export function spendStatPoint(player: PlayerEntity, stat: PrimaryStat): PlayerEntity | null {

@@ -1,5 +1,6 @@
 .game-workspace--debug {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -212,6 +213,51 @@
 
   .combat-debugger {
     contain: size;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
+  }
+
+  .debugger-content {
     overflow: auto;
+  }
+}
+
+.debugger-battle-controls {
+  padding: 9px 12px max(12px, env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid var(--lcd-medium-dark);
+}
+
+.debugger-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border: 1px dashed var(--lcd-medium-dark);
+}
+
+.debugger-controls__wide {
+  grid-column: 1 / -1;
+}
+
+.debugger-controls .menu-button {
+  min-block-size: 36px;
+  padding: 5px 6px;
+  border-width: 1px;
+  box-shadow: none;
+  font-size: 0.8125rem;
+}
+
+.debugger-controls .menu-button:disabled {
+  transform: none;
+  background: var(--lcd-light);
+  color: var(--lcd-medium-dark);
+  border-style: dashed;
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .debugger-controls .menu-button {
+    min-block-size: 44px;
   }
 }

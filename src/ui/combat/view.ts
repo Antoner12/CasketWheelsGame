@@ -5,69 +5,58 @@ import { playAnimation, reducedMotion } from './animation';
 import { createReels, symbolFaces } from './reels';
 import './style.css';
 
-export interface DebugActions {
-  exit: () => void;
-  restart: () => void;
-  restore: (role: CombatRole) => void;
-  playerHealLabel: string;
-}
-
-function createFighter(entity: CombatEntity, portrait: string) {
-  const element = document.createElement('article');
-  element.className = 'fighter';
-  element.innerHTML = `
-    <h2 class="fighter__name"></h2>
-    <div class="fighter__portrait">
-      <img class="fighter__sprite" alt="" />
-      <span class="fighter__stun" hidden></span>
-    </div>
-    <p class="fighter__hp"></p>
-    <progress class="fighter__meter"></progress>`;
-
-  const name = element.querySelector('h2')!;
-  const stage = element.querySelector<HTMLElement>('.fighter__portrait')!;
-  const sprite = element.querySelector('img')!;
-  const stun = element.querySelector<HTMLElement>('.fighter__stun')!;
-  const hp = element.querySelector<HTMLElement>('.fighter__hp')!;
-  const meter = element.querySelector('progress')!;
-  name.textContent = entity.name;
+function createFighter(entity: CombatEntity, portrait: string, role: CombatRole) {
+  const stage = document.createElement('div');
+  stage.className = `fighter__portrait fighter__portrait--${role}`;
+  stage.innerHTML = `
+    <img class="fighter__sprite" alt="" />
+    <span class="fighter__stun" hidden></span>`;
+  const sprite = stage.querySelector('img')!;
+  const stun = stage.querySelector<HTMLElement>('.fighter__stun')!;
   sprite.src = portrait;
-  meter.setAttribute('aria-label', `Здоровье: ${entity.name}`);
+
+  const hp = document.createElement('div');
+  hp.className = 'combat-hp';
+  hp.setAttribute('role', 'group');
+  hp.setAttribute('aria-label', role === 'player' ? 'Здоровье игрока' : 'Здоровье врага');
+  const current = document.createElement('strong');
+  const maximum = document.createElement('span');
+  hp.append(current, maximum);
 
   return {
-    element,
+    hp,
     sprite,
     stage,
     id: entity.id,
     render(state: CombatEntity, stunSpins = 0) {
-      hp.textContent = `${state.currentHp} / ${state.maxHp} HP`;
-      meter.max = state.maxHp;
-      meter.value = state.currentHp;
+      current.textContent = String(state.currentHp);
+      maximum.textContent = ` / ${state.maxHp}`;
+      hp.classList.toggle('combat-hp--critical', state.currentHp < state.maxHp / 4);
       stun.hidden = stunSpins === 0 || state.currentHp === 0;
       stun.textContent = `Оглушение · ${stunSpins}`;
-      element.classList.toggle('fighter--down', state.currentHp === 0);
+      stage.classList.toggle('fighter--down', state.currentHp === 0);
     },
   };
 }
 
-function createDebugPane(actions: DebugActions) {
-  const element = document.createElement('fieldset');
-  element.className = 'combat-debug';
-  const title = document.createElement('legend');
-  title.textContent = 'Дебаг';
+function observeTitle(title: HTMLHeadingElement) {
+  function fit() {
+    title.style.removeProperty('font-size');
+    const available = title.clientWidth;
+    const required = title.scrollWidth;
+    if (available > 0 && required > available) {
+      const size = parseFloat(getComputedStyle(title).fontSize);
+      title.style.fontSize = `${Math.floor(size * available / required * 10) / 10}px`;
+    }
+  }
 
-  const healPlayer = createButton({ label: actions.playerHealLabel, onPress: () => actions.restore('player') });
-  const healOpponent = createButton({ label: 'Вылечить врага', onPress: () => actions.restore('opponent') });
-  const buttons = document.createElement('div');
-  buttons.className = 'combat-debug__actions';
-  buttons.append(
-    createButton({ label: 'Выйти', onPress: actions.exit }),
-    createButton({ label: 'Перезапустить бой', onPress: actions.restart }),
-    healPlayer,
-    healOpponent,
-  );
-  element.append(title, buttons);
-  return { element, healButtons: [healPlayer, healOpponent] };
+  const observer = new ResizeObserver(fit);
+  observer.observe(title);
+  void document.fonts.ready.then(() => {
+    if (title.isConnected) fit();
+  });
+  fit();
+  return observer;
 }
 
 function logText({ action, multiplier, xpGain, rubGain }: SpinResult): string {
@@ -99,48 +88,71 @@ export function mountCombatView(
   initial: CombatState,
   portraits: Record<CombatRole, string>,
   onSpin: () => void,
-  debugActions?: DebugActions,
+  landscape?: string,
 ) {
   const screen = document.createElement('section');
   screen.className = 'combat-screen';
   screen.setAttribute('aria-labelledby', 'combat-heading');
   screen.innerHTML = `
     <header class="combat-header">
-      <h1 id="combat-heading" tabindex="-1">Битва</h1>
+      <h1 id="combat-heading" tabindex="-1"></h1>
       <p class="combat-result" role="status" aria-atomic="true"></p>
     </header>
-    <div class="combat-fighters"></div>
+    <div class="combat-stage">
+      <div class="combat-health"></div>
+      <div class="combat-arena"></div>
+    </div>
     <div class="combat-machine"></div>
     <section class="combat-journal" aria-labelledby="combat-log-heading">
       <h2 id="combat-log-heading">Журнал боя</h2>
       <ol class="combat-log" role="log" aria-live="polite" aria-relevant="additions"></ol>
       <p class="combat-log-empty">Спинов пока нет</p>
-    </section>`;
+    </section>
+    <footer class="combat-player">
+      <strong class="combat-player__name"></strong>
+      <dl class="combat-player__resources">
+        <div><dt>XP</dt><dd data-resource="xp"></dd></div>
+        <div><dt>RUB</dt><dd data-resource="rub"></dd></div>
+      </dl>
+    </footer>`;
 
   const title = screen.querySelector('h1')!;
   const outcome = screen.querySelector<HTMLElement>('.combat-result')!;
   const log = screen.querySelector('ol')!;
   const emptyLog = screen.querySelector<HTMLElement>('.combat-log-empty')!;
-  const player = createFighter(initial.player, portraits.player);
-  const opponent = createFighter(initial.opponent, portraits.opponent);
-  const fighters = screen.querySelector<HTMLElement>('.combat-fighters')!;
-  fighters.append(player.element, opponent.element);
+  const player = createFighter(initial.player, portraits.player, 'player');
+  const opponent = createFighter(initial.opponent, portraits.opponent, 'opponent');
+  const arena = screen.querySelector<HTMLElement>('.combat-arena')!;
+  screen.querySelector('.combat-health')!.append(player.hp, opponent.hp);
+  if (landscape) {
+    const background = document.createElement('img');
+    background.className = 'combat-arena__landscape';
+    background.alt = '';
+    background.src = landscape;
+    arena.append(background);
+  }
+  arena.append(player.stage, opponent.stage);
+
+  title.textContent = `Битва с ${initial.opponent.instrumentalName}`;
+  screen.querySelector('.combat-player__name')!.textContent = initial.player.name;
+  const xp = screen.querySelector('[data-resource="xp"]')!;
+  const rub = screen.querySelector('[data-resource="rub"]')!;
 
   const reels = createReels();
   const spinButton = createButton({ label: 'SPIN', style: 'primary', onPress: onSpin });
   spinButton.classList.add('spin-button');
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
   machine.append(reels.element, spinButton);
-  const debug = debugActions && createDebugPane(debugActions);
-  if (debug) screen.append(debug.element);
-
   host.replaceChildren(screen);
+  const titleObserver = observeTitle(title);
   title.focus();
 
   return {
     render(state: CombatState) {
       player.render(state.player);
       opponent.render(state.opponent, state.stunSpinsRemaining);
+      xp.textContent = String(state.player.xp);
+      rub.textContent = String(state.player.rub);
       outcome.textContent = state.status === 'victory' ? 'Победа'
         : state.status === 'defeat' ? 'Поражение' : '';
     },
@@ -159,7 +171,6 @@ export function mountCombatView(
     setBusy(busy: boolean, state: CombatState) {
       machine.classList.toggle('combat-machine--busy', busy);
       spinButton.disabled = busy || state.status !== 'ongoing';
-      debug?.healButtons.forEach((button) => { button.disabled = busy; });
     },
     clearReels: reels.clear,
     roll: reels.roll,
@@ -167,11 +178,14 @@ export function mountCombatView(
     async showEffect(result: SpinResult, signal: AbortSignal) {
       const notice = symbolFaces[result.action].notice;
       await Promise.all([
-        notice && showNotice(fighters, notice, signal),
+        notice && showNotice(arena, notice, signal),
         showHpEffect(result, signal),
       ]);
     },
-    remove: () => screen.remove(),
+    remove() {
+      titleObserver.disconnect();
+      screen.remove();
+    },
   };
 
   async function showHpEffect(result: SpinResult, signal: AbortSignal) {

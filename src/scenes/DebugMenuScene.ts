@@ -1,4 +1,5 @@
 import { sceneKeys } from '../config';
+import { dummyEnemy } from '../encounters/enemies/dummy';
 import { testCombatants, testLocation } from '../encounters/test-battle';
 import type { CombatSceneData } from './CombatScene';
 import { MenuScene } from './MenuScene';
@@ -19,7 +20,7 @@ export class DebugMenuScene extends MenuScene {
             location: testLocation,
             portraits: {
               player: 'sprites/CasketDummy.png',
-              opponent: 'sprites/Enemy_entity1.png',
+              opponent: dummyEnemy.portrait,
             },
             debug: {
               returnScene: sceneKeys.debugMenu,
