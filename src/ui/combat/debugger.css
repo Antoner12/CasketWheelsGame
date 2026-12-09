@@ -1,0 +1,217 @@
+.game-workspace--debug {
+  display: grid;
+  gap: 12px;
+}
+
+.combat-debugger {
+  min-inline-size: 0;
+  background: var(--lcd-light);
+  border: 2px solid var(--lcd-medium-dark);
+  font-size: 0.875rem;
+  container-type: inline-size;
+}
+
+.combat-debugger h2,
+.combat-debugger h3,
+.combat-debugger legend {
+  margin: 0;
+  font-family: var(--display-font);
+  font-weight: 700;
+}
+
+.combat-debugger h2 {
+  padding: 9px 13px;
+  color: var(--lcd-light);
+  background: var(--lcd-dark);
+  font-size: 1.5rem;
+}
+
+.combat-debugger h3 {
+  font-size: 1.15rem;
+  margin-block-end: 6px;
+}
+
+.debugger-content {
+  display: grid;
+  gap: 15px;
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+.debugger-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.debugger-stats,
+.debugger-forces {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 5px 8px 8px;
+  border: 1px solid var(--lcd-medium-dark);
+}
+
+.combat-debugger legend {
+  padding-inline: 5px;
+  font-size: 1rem;
+}
+
+.debugger-stats__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 6px;
+}
+
+.debugger-stats__fields label {
+  display: grid;
+  gap: 2px;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.debugger-stats__fields input {
+  min-inline-size: 0;
+  inline-size: 100%;
+  min-block-size: 34px;
+  padding: 3px 4px;
+  border: 1px solid var(--lcd-medium-dark);
+  border-radius: 0;
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.debugger-stats__fields input[readonly] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--lcd-light), var(--lcd-medium-light) 35%);
+}
+
+.debugger-stats__fields input:focus-visible {
+  outline: 2px solid var(--lcd-dark);
+  outline-offset: 1px;
+}
+
+.debugger-progression {
+  font-size: 0.75rem;
+  margin: 6px 0 0;
+}
+
+.debugger-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 7px;
+}
+
+.debugger-metrics > div {
+  padding: 3px 6px;
+  border: 1px solid var(--lcd-medium-dark);
+  font-size: 0.75rem;
+}
+
+.debugger-metrics dd {
+  margin: 0;
+  font-weight: 800;
+}
+
+.debugger-probabilities {
+  inline-size: 100%;
+  border-collapse: collapse;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.debugger-probabilities th,
+.debugger-probabilities td {
+  padding: 4px 5px;
+  border-block-end: 1px solid var(--lcd-medium-light);
+  text-align: start;
+  font-weight: 500;
+}
+
+.debugger-probabilities thead th {
+  background: var(--lcd-medium-dark);
+  color: var(--lcd-light);
+  font-weight: 700;
+}
+
+.debugger-probabilities :is(th, td):not(:first-child) {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.debugger-forces-group {
+  display: grid;
+  gap: 8px;
+}
+
+.debugger-forces--active {
+  border-color: var(--lcd-dark);
+}
+
+.debugger-forces__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 40px);
+  align-items: center;
+  gap: 4px;
+  padding-block: 4px;
+  font-size: 0.8125rem;
+  line-height: 1.15;
+}
+
+.debugger-forces__row + .debugger-forces__row {
+  border-block-start: 1px solid var(--lcd-medium-light);
+}
+
+.debugger-forces__row .menu-button {
+  min-block-size: 32px;
+  padding: 2px;
+  border-width: 1px;
+  box-shadow: none;
+  font: 700 1rem/1 var(--display-font);
+}
+
+.debugger-forces__row .menu-button:disabled {
+  transform: none;
+  background: var(--lcd-light);
+  color: var(--lcd-medium-dark);
+  border-style: dashed;
+  cursor: default;
+}
+
+@container (min-width: 520px) {
+  .debugger-stats__fields {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .debugger-forces-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .debugger-forces__row {
+    grid-template-columns: minmax(0, 1fr) repeat(3, 34px);
+  }
+}
+
+@media (pointer: coarse) {
+  .debugger-forces__row .menu-button {
+    min-block-size: 44px;
+  }
+}
+
+@media (min-width: 900px) {
+  .game-workspace.game-workspace--debug {
+    --debug-gap: 16px;
+    inline-size: min(calc(100% - 32px), calc(2.5 * var(--game-width) + var(--debug-gap)));
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--debug-gap);
+  }
+
+  .combat-debugger {
+    contain: size;
+    overflow: auto;
+  }
+}

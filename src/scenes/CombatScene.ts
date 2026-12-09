@@ -1,12 +1,17 @@
 import Phaser from 'phaser';
 import { CombatSystem } from '../combat/combat-system';
-import type { CombatEntityInit, CombatRole } from '../combat/entity';
+import type { CombatLocation, CombatOpponentInit } from '../combat/combat-system';
+import type { CombatRole, PlayerEntityInit } from '../combat/entity';
+import { forceSpin } from '../combat/forced-spin';
 import { spin } from '../combat/slots';
+import type { SlotSymbol, SpinMultiplier } from '../combat/symbols';
 import { sceneKeys } from '../config';
+import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
 
 export interface CombatSceneData {
-  participants: Record<CombatRole, CombatEntityInit>;
+  participants: { player: PlayerEntityInit; opponent: CombatOpponentInit };
+  location?: CombatLocation;
   portraits: Record<CombatRole, string>;
   debug?: {
     returnScene: string;
@@ -14,10 +19,16 @@ export interface CombatSceneData {
   };
 }
 
+interface ForcedTurn {
+  readonly symbol: SlotSymbol;
+  readonly multiplier: SpinMultiplier;
+}
+
 export class CombatScene extends Phaser.Scene {
   private encounter!: CombatSceneData;
   private combat!: CombatSystem;
   private view!: ReturnType<typeof mountCombatView>;
+  private debuggerPanel?: ReturnType<typeof mountCombatDebugger>;
   private turn: AbortController | null = null;
 
   constructor() {
@@ -26,7 +37,7 @@ export class CombatScene extends Phaser.Scene {
 
   init(encounter: CombatSceneData) {
     this.encounter = encounter;
-    this.combat = new CombatSystem(encounter.participants.player, encounter.participants.opponent);
+    this.combat = new CombatSystem(encounter.participants.player, encounter.participants.opponent, encounter.location);
   }
 
   create() {
@@ -44,16 +55,44 @@ export class CombatScene extends Phaser.Scene {
       restore: (role) => {
         if (this.turn) return;
         this.combat.restoreHealth(role);
-        this.view.render(this.combat.state);
+        this.renderCombat();
       },
     });
 
-    this.view.render(this.combat.state);
-    this.view.setBusy(false, this.combat.state);
+    if (debug) {
+      const workspace = host.closest<HTMLElement>('.game-workspace');
+      if (!workspace) throw new Error('Missing game workspace');
+
+      this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, {
+        editPlayer: (key, value) => {
+          if (this.turn) return;
+          this.combat.updatePlayer({ [key]: value });
+          this.renderCombat();
+        },
+        editOpponent: (key, value) => {
+          if (this.turn) return;
+          this.combat.updateOpponent({ [key]: value });
+          this.renderCombat();
+        },
+        force: (symbol, multiplier) => { void this.runTurn({ symbol, multiplier }); },
+      });
+    }
+
+    this.renderCombat();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.cancelTurn();
+      this.debuggerPanel?.remove();
+      this.debuggerPanel = undefined;
       this.view.remove();
     });
+  }
+
+  private renderCombat() {
+    const state = this.combat.state;
+    const busy = this.turn !== null;
+    this.view.render(state);
+    this.view.setBusy(busy, state);
+    this.debuggerPanel?.render(state, this.combat.slotDistribution, busy);
   }
 
   private cancelTurn() {
@@ -66,34 +105,37 @@ export class CombatScene extends Phaser.Scene {
     this.cancelTurn();
     this.combat.restart();
     this.view.clearReels();
-    this.view.render(this.combat.state);
     this.view.updateLog(this.combat.history);
-    this.view.setBusy(false, this.combat.state);
+    this.renderCombat();
   }
 
-  private async runTurn() {
+  private async runTurn(forced?: ForcedTurn) {
     if (this.turn || this.combat.state.status !== 'ongoing') return;
+
+    const distribution = this.combat.slotDistribution;
+    const cycle = distribution.entries.map(({ symbol }) => symbol);
+    if (forced && !cycle.includes(forced.symbol)) return;
 
     const turn = new AbortController();
     this.turn = turn;
-    this.view.setBusy(true, this.combat.state);
+    this.renderCombat();
 
     try {
-      const symbols = spin();
-      await this.view.roll(symbols, turn.signal);
+      const symbols = forced ? forceSpin(cycle, forced.symbol, forced.multiplier) : spin(distribution);
+      await this.view.roll(symbols, cycle, turn.signal);
       if (turn.signal.aborted) return;
 
       const result = this.combat.applySpin(symbols);
       if (!result) return;
 
       this.view.markMatches(result.multiplier);
-      this.view.render(this.combat.state);
       this.view.updateLog(this.combat.history);
+      this.renderCombat();
       await this.view.showEffect(result, turn.signal);
     } finally {
       if (this.turn === turn) {
         this.turn = null;
-        this.view.setBusy(false, this.combat.state);
+        this.renderCombat();
       }
     }
   }

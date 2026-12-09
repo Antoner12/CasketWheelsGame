@@ -1,23 +1,68 @@
-import { slotDefinitions } from './symbols.ts';
-import type { SlotSymbol, SpinSymbols } from './symbols.ts';
+import { luckConfig, slotWeights } from './symbols.ts';
+import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
 
-const symbols = Object.keys(slotDefinitions) as SlotSymbol[];
+export interface SlotChance {
+  readonly symbol: SlotSymbol;
+  readonly weight: number;
+  readonly probability: number;
+}
 
-function drawSymbol(random: () => number): SlotSymbol {
+export interface SlotDistribution {
+  readonly mode: SlotMode;
+  readonly effectiveLuck: number;
+  readonly totalWeight: number;
+  readonly entries: readonly SlotChance[];
+}
+
+function transferWeight(effectiveLuck: number, playerBase: number, enemyBase: number, step: number, min: number) {
+  return Math.max(min - playerBase, Math.min(enemyBase - min, effectiveLuck * step));
+}
+
+export function getSlotDistribution(
+  mode: SlotMode,
+  playerLuck: number,
+  enemyLuck: number,
+  environmentalWeight: number = slotWeights.normal.ENV,
+): SlotDistribution {
+  const effectiveLuck = playerLuck - enemyLuck;
+  const normal = slotWeights.normal;
+  const attack = transferWeight(effectiveLuck, normal.ATK, normal.DMG, luckConfig.attack.step, luckConfig.attack.minimum);
+  const ability = transferWeight(
+    effectiveLuck, normal.STUN, normal.ENEMY_ABILITY, luckConfig.ability.step, luckConfig.ability.minimum,
+  );
+  const weights = mode === 'stun' ? slotWeights.stun : {
+    ATK: normal.ATK + attack,
+    STUN: normal.STUN + ability,
+    DMG: normal.DMG - attack,
+    ENEMY_ABILITY: normal.ENEMY_ABILITY - ability,
+    ENV: environmentalWeight,
+  };
+
+  const weightedSymbols = Object.entries(weights) as [SlotSymbol, number][];
+  const totalWeight = weightedSymbols.reduce((sum, [, weight]) => sum + weight, 0);
+  return {
+    mode,
+    effectiveLuck,
+    totalWeight,
+    entries: weightedSymbols.map(([symbol, weight]) => ({ symbol, weight, probability: weight / totalWeight })),
+  };
+}
+
+function drawSymbol(distribution: SlotDistribution, random: () => number): SlotSymbol {
   const sample = random();
   if (!(sample >= 0 && sample < 1)) {
     throw new RangeError('Random sample must be in [0, 1)');
   }
 
-  let upperBound = 0;
-  for (const symbol of symbols) {
-    upperBound += slotDefinitions[symbol].probability;
-    if (sample < upperBound) return symbol;
+  let cumulativeWeight = 0;
+  for (const { symbol, weight } of distribution.entries) {
+    cumulativeWeight += weight;
+    if (sample < cumulativeWeight / distribution.totalWeight) return symbol;
   }
 
-  throw new RangeError('Slot probabilities must cover [0, 1)');
+  throw new RangeError('Slot distribution must cover [0, 1)');
 }
 
-export function spin(random: () => number = Math.random): SpinSymbols {
-  return [drawSymbol(random), drawSymbol(random), drawSymbol(random)];
+export function spin(distribution: SlotDistribution, random: () => number = Math.random): SpinSymbols {
+  return [drawSymbol(distribution, random), drawSymbol(distribution, random), drawSymbol(distribution, random)];
 }

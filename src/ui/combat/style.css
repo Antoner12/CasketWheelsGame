@@ -279,3 +279,36 @@
     padding-block: 15px 16px;
   }
 }
+
+.combat-fighters {
+  position: relative;
+}
+
+.fighter__stun {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: 0;
+  transform: translateX(-50%);
+  padding: 2px 4px;
+  color: var(--lcd-light);
+  background: var(--lcd-dark);
+  font-size: 0.65rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.combat-notice {
+  position: absolute;
+  z-index: 2;
+  inset-inline: 8px;
+  inset-block-start: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--lcd-light);
+  padding: 8px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
