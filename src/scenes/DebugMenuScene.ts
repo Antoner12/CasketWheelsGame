@@ -18,6 +18,7 @@ export class DebugMenuScene extends MenuScene {
           onPress: () => this.scene.start(sceneKeys.combat, {
             participants: testCombatants,
             location: testLocation,
+            landscape: 'sprites/debug_landscape.png',
             portraits: {
               player: 'sprites/CasketDummy.png',
               opponent: dummyEnemy.portrait,

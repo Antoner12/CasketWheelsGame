@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import '@fontsource-variable/pixelify-sans';
 import { registerSW } from 'virtual:pwa-register';
 import { lcdPalette, menuBackground } from './config';
 import { CombatScene } from './scenes/CombatScene';

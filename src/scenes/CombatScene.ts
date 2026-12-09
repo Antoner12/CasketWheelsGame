@@ -90,7 +90,7 @@ export class CombatScene extends Phaser.Scene {
   private renderCombat() {
     const state = this.combat.state;
     const busy = this.turn !== null;
-    this.view.render(state);
+    this.view.render(state, busy);
     this.view.setBusy(busy, state);
     this.debuggerPanel?.render(state, this.combat.slotDistribution, busy);
   }
@@ -131,7 +131,7 @@ export class CombatScene extends Phaser.Scene {
       this.view.markMatches(result.multiplier);
       this.view.updateLog(this.combat.history);
       this.renderCombat();
-      await this.view.showEffect(result, turn.signal);
+      await this.view.showEffect(result, this.combat.state, turn.signal);
     } finally {
       if (this.turn === turn) {
         this.turn = null;
