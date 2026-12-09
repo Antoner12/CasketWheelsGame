@@ -1,42 +1,15 @@
 import type { CombatState, SpinResult } from '../../combat/combat-system';
-import type { CombatEntity, CombatRole } from '../../combat/entity';
+import type { CombatRole } from '../../combat/entity';
 import { createButton } from '../button';
 import { playAnimation, reducedMotion } from './animation';
+import { showHpEffect, showReward } from './feedback';
+import { createFighter } from './fighter';
+import { playStunCharge, recoverFromStun } from './stun';
 import { createReels, symbolFaces } from './reels';
 import './style.css';
 
-function createFighter(entity: CombatEntity, portrait: string, role: CombatRole) {
-  const stage = document.createElement('div');
-  stage.className = `fighter__portrait fighter__portrait--${role}`;
-  stage.innerHTML = `
-    <img class="fighter__sprite" alt="" />
-    <span class="fighter__stun" hidden></span>`;
-  const sprite = stage.querySelector('img')!;
-  const stun = stage.querySelector<HTMLElement>('.fighter__stun')!;
-  sprite.src = portrait;
-
-  const hp = document.createElement('div');
-  hp.className = 'combat-hp';
-  hp.setAttribute('role', 'group');
-  hp.setAttribute('aria-label', role === 'player' ? 'Здоровье игрока' : 'Здоровье врага');
-  const current = document.createElement('strong');
-  const maximum = document.createElement('span');
-  hp.append(current, maximum);
-
-  return {
-    hp,
-    sprite,
-    stage,
-    id: entity.id,
-    render(state: CombatEntity, stunSpins = 0) {
-      current.textContent = String(state.currentHp);
-      maximum.textContent = ` / ${state.maxHp}`;
-      hp.classList.toggle('combat-hp--critical', state.currentHp < state.maxHp / 4);
-      stun.hidden = stunSpins === 0 || state.currentHp === 0;
-      stun.textContent = `Оглушение · ${stunSpins}`;
-      stage.classList.toggle('fighter--down', state.currentHp === 0);
-    },
-  };
+function stunTurns(state: CombatState): number {
+  return state.status === 'ongoing' ? state.stunSpinsRemaining : 0;
 }
 
 function observeTitle(title: HTMLHeadingElement) {
@@ -148,9 +121,10 @@ export function mountCombatView(
   title.focus();
 
   return {
-    render(state: CombatState) {
+    render(state: CombatState, busy: boolean) {
       player.render(state.player);
-      opponent.render(state.opponent, state.stunSpinsRemaining);
+      opponent.render(state.opponent);
+      if (!busy) opponent.setStun(stunTurns(state));
       xp.textContent = String(state.player.xp);
       rub.textContent = String(state.player.rub);
       outcome.textContent = state.status === 'victory' ? 'Победа'
@@ -175,69 +149,27 @@ export function mountCombatView(
     clearReels: reels.clear,
     roll: reels.roll,
     markMatches: reels.markMatches,
-    async showEffect(result: SpinResult, signal: AbortSignal) {
+    async showEffect(result: SpinResult, state: CombatState, signal: AbortSignal) {
+      const turns = stunTurns(state);
+      if (result.action === 'STUN') {
+        await playStunCharge(arena, player, opponent, turns, signal);
+        return;
+      }
+
       const notice = symbolFaces[result.action].notice;
       await Promise.all([
         notice && showNotice(arena, notice, signal),
-        showHpEffect(result, signal),
+        showHpEffect(player, opponent, result, signal),
+        showReward(player, result, signal),
       ]);
+      if (signal.aborted) return;
+
+      if (turns > 0) opponent.setStun(turns);
+      else await recoverFromStun(opponent, signal);
     },
     remove() {
       titleObserver.disconnect();
       screen.remove();
     },
   };
-
-  async function showHpEffect(result: SpinResult, signal: AbortSignal) {
-    if (result.hpChange === 0) return;
-    const target = [player, opponent].find((fighter) => fighter.id === result.targetId);
-    if (!target) return;
-
-    const heals = result.hpChange > 0;
-    const number = document.createElement('span');
-    number.className = `fighter-float fighter-float--${heals ? 'heal' : 'damage'}`;
-    number.setAttribute('aria-hidden', 'true');
-    number.textContent = `${heals ? '+' : '−'}${Math.abs(result.hpChange)}`;
-    target.stage.append(number);
-
-    try {
-      if (reducedMotion()) {
-        await playAnimation(number, [{ opacity: 1 }, { opacity: 1 }], { duration: 550 }, signal);
-        return;
-      }
-
-      const animations = [
-        playAnimation(number, [
-          { transform: 'translate(-50%, 6px)', opacity: 1 },
-          { transform: 'translate(-50%, -13px)', opacity: 1, offset: 0.65 },
-          { transform: 'translate(-50%, -23px)', opacity: 0 },
-        ], { duration: 690, easing: 'ease-out' }, signal),
-        playAnimation(target.sprite, heals ? [
-          { transform: 'translateY(0)' },
-          { transform: 'translateY(-7px)', filter: 'brightness(1.35)' },
-          { transform: 'translateY(0)' },
-        ] : [
-          { transform: 'translateX(0)' },
-          { transform: 'translateX(-5px)', filter: 'brightness(1.45)' },
-          { transform: 'translateX(5px)' },
-          { transform: 'translateX(-3px)' },
-          { transform: 'translateX(0)' },
-        ], { duration: heals ? 400 : 245 }, signal),
-      ];
-
-      if (result.action === 'ATK' || result.action === 'POWER_ATK' || result.action === 'DMG') {
-        const attacker = result.action === 'DMG' ? opponent : player;
-        const distance = result.action === 'DMG' ? -15 : 15;
-        animations.push(playAnimation(attacker.sprite, [
-          { transform: 'translateX(0)' },
-          { transform: `translateX(${distance}px)`, offset: 0.3 },
-          { transform: 'translateX(0)' },
-        ], { duration: 290, easing: 'ease-in-out' }, signal));
-      }
-
-      await Promise.all(animations);
-    } finally {
-      number.remove();
-    }
-  }
 }
