@@ -400,8 +400,8 @@
 }
 
 @keyframes reroll-pulse {
-  0%, 50%, 100% { background: var(--lcd-dark); color: var(--lcd-light); }
-  25%, 75% { background: var(--lcd-light); color: var(--lcd-dark); }
+  0%, 100% { background: var(--lcd-dark); color: var(--lcd-light); }
+  50% { background: var(--lcd-light); color: var(--lcd-dark); }
 }
 
 @media (prefers-reduced-motion: reduce) {
