@@ -1,13 +1,34 @@
 import type { CombatEntity, CombatRole } from '../../combat/entity';
 
+export function createCasket(portrait: string) {
+  const stage = document.createElement('div');
+  stage.className = 'combat-casket';
+  const sprite = document.createElement('img');
+  sprite.className = 'combat-casket__sprite';
+  sprite.alt = '';
+  sprite.src = portrait;
+  stage.append(sprite);
+  return { stage, sprite };
+}
+
 export function createFighter(entity: CombatEntity, portrait: string, role: CombatRole) {
   const stage = document.createElement('div');
   stage.className = `fighter__portrait fighter__portrait--${role}`;
   stage.innerHTML = `
-    <img class="fighter__sprite" alt="" />
+    <div class="fighter__ground">
+      <div class="fighter__avatar"><img class="fighter__sprite" alt="" /></div>
+    </div>
     <span class="fighter__stun" hidden></span>`;
+  const ground = stage.querySelector<HTMLElement>('.fighter__ground')!;
+  const avatar = stage.querySelector<HTMLElement>('.fighter__avatar')!;
   const sprite = stage.querySelector('img')!;
   const stun = stage.querySelector<HTMLElement>('.fighter__stun')!;
+  sprite.addEventListener('error', () => {
+    const label = document.createElement('span');
+    label.className = 'fighter__missing';
+    label.textContent = entity.name;
+    sprite.replaceWith(label);
+  }, { once: true });
   sprite.src = portrait;
 
   const hp = document.createElement('div');
@@ -21,6 +42,8 @@ export function createFighter(entity: CombatEntity, portrait: string, role: Comb
   return {
     hp,
     sprite,
+    avatar,
+    ground,
     stage,
     id: entity.id,
     render(state: CombatEntity) {
@@ -42,4 +65,5 @@ export function createFighter(entity: CombatEntity, portrait: string, role: Comb
   };
 }
 
+export type Casket = ReturnType<typeof createCasket>;
 export type Fighter = ReturnType<typeof createFighter>;

@@ -33,7 +33,7 @@ export async function showReward(player: Fighter, result: SpinEffect, signal: Ab
   const label = result.xpGain ? `+${result.xpGain} XP` : `+${result.bldGain} BLD`;
   const animations = [showFloat(player, label, 'reward', signal)];
   if (!reducedMotion()) {
-    animations.push(playAnimation(player.sprite, [
+    animations.push(playAnimation(player.avatar, [
       { transform: 'translateY(0)' },
       { transform: 'translateY(-10px)', offset: 0.43 },
       { transform: 'translateY(0)' },
@@ -43,7 +43,7 @@ export async function showReward(player: Fighter, result: SpinEffect, signal: Ab
 }
 
 function lunge(attacker: Fighter, distance: number, signal: AbortSignal) {
-  return playAnimation(attacker.sprite, [
+  return playAnimation(attacker.ground, [
     { transform: 'translateX(0)' },
     { transform: `translateX(${distance}px)`, offset: 0.3 },
     { transform: 'translateX(0)' },
@@ -51,7 +51,7 @@ function lunge(attacker: Fighter, distance: number, signal: AbortSignal) {
 }
 
 function react(target: Fighter, heals: boolean, signal: AbortSignal) {
-  return playAnimation(target.sprite, heals ? [
+  return playAnimation(heals ? target.avatar : target.ground, heals ? [
     { transform: 'translateY(0)' },
     { transform: 'translateY(-7px)', filter: 'brightness(1.35)' },
     { transform: 'translateY(0)' },
@@ -64,21 +64,24 @@ function react(target: Fighter, heals: boolean, signal: AbortSignal) {
   ], { duration: heals ? 400 : 245 }, signal);
 }
 
+export async function showHpChange(target: Fighter, change: number, signal: AbortSignal) {
+  const heals = change > 0;
+  const number = change === 0 ? '0' : `${heals ? '+' : '−'}${Math.abs(change)}`;
+  await Promise.all([
+    showFloat(target, number, heals ? 'heal' : 'damage', signal),
+    !reducedMotion() && react(target, heals, signal),
+  ]);
+}
+
 export async function showHpEffect(player: Fighter, opponent: Fighter, result: SpinEffect, signal: AbortSignal) {
   const target = [player, opponent].find((fighter) => fighter.id === result.targetId);
   if (!target) return;
 
-  const heals = result.hpChange > 0;
-  const number = result.hpChange === 0 ? '0' : `${heals ? '+' : '−'}${Math.abs(result.hpChange)}`;
-  const animations = [showFloat(target, number, heals ? 'heal' : 'damage', signal)];
-  if (!reducedMotion()) {
-    animations.push(react(target, heals, signal));
-    if (result.action === 'ATK' || result.action === 'POWER_ATK' || result.action === 'DMG') {
-      animations.push(result.action === 'DMG' ? lunge(opponent, -15, signal) : lunge(player, 15, signal));
-    }
-  }
-
-  await Promise.all(animations);
+  const attack = result.action === 'ATK' || result.action === 'POWER_ATK' || result.action === 'DMG';
+  await Promise.all([
+    showHpChange(target, result.hpChange, signal),
+    attack && !reducedMotion() && (result.action === 'DMG' ? lunge(opponent, -15, signal) : lunge(player, 15, signal)),
+  ]);
 }
 
 export function lossText(amount: number, resource: 'BLD' | 'HP') {

@@ -4,7 +4,8 @@ export const defaultTurnRules = Object.freeze({
   combinationSurcharge: 10,
   rerollCost: 10,
   rerollFactor: 2,
-  rerollWindowMs: 1000,
+  rerollWindowMs: 750,
+  unaffordableRerollWindowMs: 500,
   escapeDamageMultiplier: 2,
   escapeBloodMultiplier: 2,
   bloodPerSymbol: 10,
@@ -38,6 +39,8 @@ export function configureTurn(overrides: Partial<TurnRules>): TurnRules {
 
 export function getTurnInfo(turn: TurnState, rules: TurnRules, blood: number, ongoing: boolean) {
   const canStart = ongoing && turn.phase === 'preparation';
+  const modifiers = Number(turn.wager) + Number(turn.frenzy);
+  const rerollCost = rules.rerollCost * rules.rerollFactor ** (modifiers + turn.rerollCount);
   const rerollOpen = ongoing && (turn.phase === 'awaiting' || (turn.phase === 'spinning' && turn.secondStopped));
 
   function ability(cost: number, enabled: boolean, active = false) {
@@ -52,9 +55,9 @@ export function getTurnInfo(turn: TurnState, rules: TurnRules, blood: number, on
     canEditStats: turn.phase === 'preparation' || (!ongoing && turn.phase === 'completed'),
     wager: ability(rules.wagerCost + (turn.frenzy ? rules.combinationSurcharge : 0), canStart, turn.wager),
     frenzy: ability(rules.frenzyCost + (turn.wager ? rules.combinationSurcharge : 0), canStart, turn.frenzy),
-    reroll: ability(rules.rerollCost * rules.rerollFactor ** turn.rerollCount, rerollOpen),
+    reroll: ability(rerollCost, rerollOpen),
     rerollCount: turn.rerollCount,
-    rerollWindowMs: rules.rerollWindowMs,
+    rerollWindowMs: blood >= rerollCost ? rules.rerollWindowMs : rules.unaffordableRerollWindowMs,
   };
 }
 
