@@ -239,10 +239,11 @@ export class CombatSystem {
     this.updateParticipants(this.state.player, createOpponent({ ...this.state.opponent, ...patch }));
   }
 
-  restoreHealth(role: CombatRole): void {
-    if (!this.turn.canEditStats) return;
+  restoreHealth(role: CombatRole): number {
+    if (!this.turn.canEditStats) return 0;
     const entity = this.state[role];
     this.currentState = Object.freeze({ ...this.state, [role]: withHp(entity, entity.maxHp) });
+    return entity.maxHp - entity.currentHp;
   }
 
   restart({ keepStats = false }: { keepStats?: boolean } = {}): void {

@@ -94,7 +94,7 @@
   justify-content: space-between;
   align-items: end;
   aspect-ratio: 2 / 1;
-  padding: 0 6% 8%;
+  padding: 0 6% 8% 68px;
   border: 1px solid var(--lcd-medium-dark);
   background: linear-gradient(var(--lcd-medium-light) 84%, var(--lcd-medium-dark) 84% 85%,
     var(--lcd-medium-light) 85%);
@@ -110,13 +110,69 @@
   image-rendering: pixelated;
 }
 
+.combat-casket {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: calc(16% + 10px);
+  inline-size: 88px;
+  aspect-ratio: 1;
+}
+
 .fighter__portrait {
   position: relative;
   inline-size: 96px;
   block-size: 96px;
 }
 
+.fighter__portrait--player {
+  inset-block-start: 8px;
+}
+
+/* The ground moves with horizontal attacks and recoil. Only the avatar jumps. */
+.fighter__ground,
+.fighter__avatar {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.combat-casket::before,
+.fighter__ground::before {
+  content: '';
+  position: absolute;
+  inset-inline: 8%;
+  inset-block-end: -6%;
+  block-size: 14%;
+  border-radius: 50%;
+  background: var(--lcd-dark);
+  opacity: 0.55;
+}
+
+.combat-casket::before {
+  inset-inline: 16% 6%;
+  inset-block-end: 10%;
+}
+
+.fighter__portrait--player .fighter__ground::before {
+  inset-inline: 17% 23%;
+  inset-block-end: -4%;
+}
+
+.fighter__missing {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-end: 4px;
+  transform: translateX(-50%);
+  padding: 4px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.combat-casket__sprite,
 .fighter__sprite {
+  position: relative;
   display: block;
   inline-size: 100%;
   block-size: 100%;
@@ -124,7 +180,7 @@
   image-rendering: pixelated;
 }
 
-.fighter--down .fighter__sprite {
+.fighter--down .fighter__avatar {
   opacity: 0.45;
 }
 
@@ -325,7 +381,7 @@
   border: 1px solid;
 }
 
-.spin-button--awaiting::after {
+.spin-button--awaiting:enabled::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
@@ -350,7 +406,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .spin-button--awaiting:enabled,
-  .spin-button--awaiting::after {
+  .spin-button--awaiting:enabled::after {
     animation: none;
   }
 }
@@ -450,6 +506,19 @@
 }
 
 @media (max-width: 359px), (max-height: 715px) {
+  .combat-arena {
+    padding-inline-start: 46px;
+  }
+
+  .combat-casket {
+    inline-size: 58px;
+    inset-block-end: calc(16% + 7px);
+  }
+
+  .fighter__portrait--player {
+    inset-block-start: 5px;
+  }
+
   .fighter__portrait {
     inline-size: 64px;
     block-size: 64px;

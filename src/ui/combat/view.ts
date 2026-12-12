@@ -4,11 +4,13 @@ import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
 import type { TurnActions } from './turn-controls';
 import { playAnimation, reducedMotion } from './animation';
-import { showEscapePenalty, showHpEffect, showReward } from './feedback';
-import { createFighter } from './fighter';
+import { showEscapePenalty, showHpChange, showHpEffect, showReward } from './feedback';
+import { createCasket, createFighter } from './fighter';
 import { playStunCharge, recoverFromStun } from './stun';
 import { createReels, symbolFaces } from './reels';
 import './style.css';
+
+export type CombatSprites = Record<CombatRole | 'casket', string>;
 
 function stunTurns(state: CombatState): number {
   return state.status === 'ongoing' ? state.stunSpinsRemaining : 0;
@@ -65,7 +67,7 @@ async function showNotice(host: HTMLElement, message: string, signal: AbortSigna
 export function mountCombatView(
   host: HTMLElement,
   initial: CombatState,
-  portraits: Record<CombatRole, string>,
+  sprites: CombatSprites,
   actions: TurnActions,
   landscape?: string,
 ) {
@@ -99,8 +101,8 @@ export function mountCombatView(
   const outcome = screen.querySelector<HTMLElement>('.combat-result')!;
   const log = screen.querySelector('ol')!;
   const emptyLog = screen.querySelector<HTMLElement>('.combat-log-empty')!;
-  const player = createFighter(initial.player, portraits.player, 'player');
-  const opponent = createFighter(initial.opponent, portraits.opponent, 'opponent');
+  const player = createFighter(initial.player, sprites.player, 'player');
+  const opponent = createFighter(initial.opponent, sprites.opponent, 'opponent');
   const arena = screen.querySelector<HTMLElement>('.combat-arena')!;
   const controls = createTurnControls(actions);
   screen.querySelector('.combat-health')!.append(player.hp, controls.tray, opponent.hp);
@@ -111,7 +113,8 @@ export function mountCombatView(
     background.src = landscape;
     arena.append(background);
   }
-  arena.append(player.stage, opponent.stage);
+  const casket = createCasket(sprites.casket);
+  arena.append(casket.stage, player.stage, opponent.stage);
 
   title.textContent = `Битва с ${initial.opponent.instrumentalName}`;
   screen.querySelector('.combat-player__name')!.textContent = initial.player.name;
@@ -124,6 +127,7 @@ export function mountCombatView(
   screen.append(controls.escape);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
+  let recovery: AbortController | undefined;
   title.focus();
 
   function renderStats(state: CombatState) {
@@ -151,7 +155,7 @@ export function mountCombatView(
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
     if (effect.action === 'STUN') {
-      await playStunCharge(arena, player, opponent, effect.state.stunSpinsRemaining, signal);
+      await playStunCharge(arena, casket, opponent, effect.state.stunSpinsRemaining, signal);
       return;
     }
     const notice = symbolFaces[effect.action].notice;
@@ -164,12 +168,17 @@ export function mountCombatView(
 
   return {
     render(state: CombatState, turn: TurnInfo, penalty: EscapePenalty) {
+      recovery?.abort();
       controls.render(turn, state.status, penalty);
       renderStats(state);
       if (turn.phase === 'applying') return;
       opponent.setStun(stunTurns(state));
       outcome.textContent = state.status === 'victory' ? 'Победа'
         : state.status === 'defeat' ? 'Поражение' : state.status === 'escape' ? 'Побег' : '';
+    },
+    showRecovery(role: CombatRole, restored: number) {
+      recovery = new AbortController();
+      void showHpChange(role === 'player' ? player : opponent, restored, recovery.signal);
     },
     reset() {
       reels.clear();
@@ -213,6 +222,7 @@ export function mountCombatView(
       await showEscapePenalty(player, opponent, penalty, signal);
     },
     remove() {
+      recovery?.abort();
       titleObserver.disconnect();
       screen.remove();
     },

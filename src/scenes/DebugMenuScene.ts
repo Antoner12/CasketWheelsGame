@@ -19,13 +19,14 @@ export class DebugMenuScene extends MenuScene {
             participants: testCombatants,
             location: testLocation,
             landscape: 'sprites/debug_landscape.png',
-            portraits: {
-              player: 'sprites/CasketDummy.png',
+            sprites: {
+              player: 'sprites/Player_Sceleton.png',
+              casket: 'sprites/CasketDummy.png',
               opponent: dummyEnemy.portrait,
             },
             debug: {
               returnScene: sceneKeys.debugMenu,
-              playerHealLabel: 'Вылечить Гроб',
+              playerHealLabel: 'Вылечить Скелета',
             },
           } satisfies CombatSceneData),
         },

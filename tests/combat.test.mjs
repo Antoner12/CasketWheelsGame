@@ -26,7 +26,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
   const battle = createTestBattle();
   assert.deepEqual(battle.state, {
     player: {
-      id: 'casket', name: 'Casket', str: 2, lck: 0, def: 0, atk: 2, maxHp: 10, currentHp: 10,
+      id: 'player', name: 'Скелет', str: 2, lck: 0, def: 0, atk: 2, maxHp: 10, currentHp: 10,
       xp: 0, bld: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
     opponent: {
@@ -287,10 +287,11 @@ test('restores either participant independently and limits history to three snap
   assert.ok(Object.isFrozen(attack.symbols));
   assert.deepEqual(battle.history, [damage, attack, event]);
 
-  battle.restoreHealth('opponent');
+  assert.equal(battle.restoreHealth('opponent'), 4);
   assert.equal(battle.state.opponent.currentHp, 10);
   assert.equal(battle.state.player.currentHp, 6);
-  battle.restoreHealth('player');
+  assert.equal(battle.restoreHealth('player'), 4);
+  assert.equal(battle.restoreHealth('player'), 0);
   assert.equal(battle.state.player.currentHp, 10);
   assert.deepEqual(battle.history, [damage, attack, event]);
 });

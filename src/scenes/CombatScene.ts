@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { CombatSystem } from '../combat/combat-system';
 import type { CombatLocation, CombatOpponentInit } from '../combat/combat-system';
-import type { CombatRole, PlayerEntityInit } from '../combat/entity';
+import type { PlayerEntityInit } from '../combat/entity';
 import { spin } from '../combat/slots';
 import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
@@ -9,12 +9,13 @@ import { sceneKeys } from '../config';
 import { wait } from '../ui/combat/animation';
 import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
+import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
   participants: { player: PlayerEntityInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
-  portraits: Record<CombatRole, string>;
+  sprites: CombatSprites;
   landscape?: string;
   debug?: {
     returnScene: string;
@@ -43,8 +44,8 @@ export class CombatScene extends Phaser.Scene {
     const host = document.getElementById('scene-ui');
     if (!host) throw new Error('Missing combat host');
 
-    const { portraits, landscape, debug } = this.encounter;
-    this.view = mountCombatView(host, this.combat.state, portraits, {
+    const { sprites, landscape, debug } = this.encounter;
+    this.view = mountCombatView(host, this.combat.state, sprites, {
       spin: () => { void this.roll('spin'); },
       reroll: () => { void this.roll('reroll'); },
       activate: (modifier) => {
@@ -65,8 +66,9 @@ export class CombatScene extends Phaser.Scene {
         },
         restart: (keepStats) => this.restartBattle(keepStats),
         restore: (role) => {
-          this.combat.restoreHealth(role);
+          const restored = this.combat.restoreHealth(role);
           this.renderCombat();
+          if (restored > 0) this.view.showRecovery(role, restored);
         },
         editPlayer: (key, value) => {
           this.combat.updatePlayer({ [key]: value });

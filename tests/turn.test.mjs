@@ -125,7 +125,7 @@ test('finishes all Frenzy groups before deciding the outcome, including a double
 test('only accepted groups call enemy and location handlers with updated snapshots and scaled multipliers', () => {
   const calls = [];
   const battle = new CombatSystem(
-    { id: 'p', name: 'P', str: 2, bld: 60 },
+    { id: 'p', name: 'P', str: 2, bld: 90 },
     { id: 'o', name: 'O', atk: 1, maxHp: 10, secondaryAbility: (state, multiplier) => {
       calls.push(['ability', state.player.currentHp, multiplier]);
       return { role: 'player', change: -1 };
@@ -144,16 +144,66 @@ test('only accepted groups call enemy and location handlers with updated snapsho
   assert.equal(battle.history.length, 1);
 });
 
+for (const [modifiers, prices] of [
+  [[], [10, 20, 40, 80]],
+  [['wager'], [20, 40, 80, 160]],
+  [['frenzy'], [20, 40, 80, 160]],
+  [['wager', 'frenzy'], [40, 80, 160, 320]],
+  [['frenzy', 'wager'], [40, 80, 160, 320]],
+]) {
+  const mode = modifiers.join(' then ') || 'no modifiers';
+  test(`charges the displayed Reroll price with ${mode} and resets after acceptance`, () => {
+    const battle = funded(1000);
+    for (const modifier of modifiers) assert.ok(battle.activate(modifier));
+    assert.equal(battle.turn.reroll.cost, prices[0]);
+    assert.ok(battle.startSpin(attack));
+    for (const price of prices) {
+      const balance = battle.state.player.bld;
+      assert.equal(battle.turn.reroll.status, 'locked');
+      battle.reelStopped(2);
+      assert.deepEqual(battle.turn.reroll, { cost: price, status: 'available' });
+      battle.reelStopped(3);
+      assert.equal(battle.turn.rerollWindowMs, 750);
+      assert.ok(battle.reroll(stun));
+      assert.equal(battle.state.player.bld, balance - price);
+    }
+    stop(battle);
+    assert.ok(battle.acceptSpin());
+    assert.equal(battle.turn.reroll.cost, prices.at(-1) * 2);
+    battle.completeTurn();
+    assert.equal(battle.turn.reroll.cost, 10);
+    assert.equal(battle.turn.rerollCount, 0);
+  });
+}
+
+test('chooses the window using the remaining balance after modifiers and each Reroll', () => {
+  for (const start of [89, 90]) {
+    const battle = funded(start);
+    battle.activate('frenzy');
+    battle.activate('wager');
+    battle.startSpin(attack);
+    stop(battle);
+    assert.equal(battle.turn.reroll.cost, 40);
+    assert.equal(battle.turn.rerollWindowMs, start === 90 ? 750 : 500);
+    assert.equal(battle.reroll(stun), start === 90);
+    if (start === 90) stop(battle);
+    assert.equal(battle.turn.rerollWindowMs, 500);
+    assert.equal(battle.turn.reroll.status, 'unaffordable');
+    assert.deepEqual(battle.acceptSpin().symbols, start === 90 ? stun : attack);
+    assert.equal(battle.history.length, 1);
+  }
+});
+
 test('Reroll opens at reel two, cancels after reel two or three and cannot race acceptance', () => {
-  const battle = funded(200);
+  const battle = funded(650);
   play(battle, stun);
   battle.activate('wager');
   battle.activate('frenzy');
   assert.equal(battle.reroll(blood), false);
   assert.ok(battle.startSpin(blood));
   assert.equal(battle.turn.phase, 'spinning');
-  assert.equal(battle.turn.rerollWindowMs, 1000);
-  for (const [i, price] of [10, 20, 40, 80].entries()) {
+  assert.equal(battle.turn.rerollWindowMs, 750);
+  for (const [i, price] of [40, 80, 160, 320].entries()) {
     assert.equal(battle.turn.rerollCount, i);
     assert.equal(battle.turn.reroll.status, 'locked');
     assert.equal(battle.reroll(blood), false);
@@ -174,7 +224,8 @@ test('Reroll opens at reel two, cancels after reel two or three and cannot race 
   assert.equal(battle.state.player.bld, 0);
   stop(battle);
   assert.equal(battle.turn.phase, 'awaiting');
-  assert.deepEqual(battle.turn.reroll, { cost: 160, status: 'unaffordable' });
+  assert.deepEqual(battle.turn.reroll, { cost: 640, status: 'unaffordable' });
+  assert.equal(battle.turn.rerollWindowMs, 500);
   assert.equal(battle.reroll(blood), false);
   const result = battle.acceptSpin();
   assert.equal(result.effects[0].xpGain, 10);
@@ -220,7 +271,7 @@ for (const keepStats of [true, false]) {
     assert.equal(battle.acceptSpin(), null);
     assert.equal(battle.turn.phase, 'preparation');
     assert.equal(battle.turn.rerollCount, 0);
-    assert.equal(battle.state.player.bld, keepStats ? 40 : 0);
+    assert.equal(battle.state.player.bld, keepStats ? 10 : 0);
     assert.equal(battle.state.opponent.currentHp, 10);
     assert.deepEqual(battle.history, []);
     assert.deepEqual(play(battle, stun).effects.map((e) => e.multiplier), [2]);
@@ -262,12 +313,13 @@ test('escape always leaves at least 1 HP, drains at most the available blood and
   }
 });
 
-test('uses encounter-specific costs, window, blood yield and escape factors', () => {
+test('uses encounter-specific costs, windows, blood yield and escape factors', () => {
   const p = { id: 'p', name: 'P', str: 2, bld: 20 };
   const o = { id: 'o', name: 'O', maxHp: 10, atk: 2 };
   const battle = new CombatSystem(p, o, {}, {
     wagerCost: 2, frenzyCost: 3, combinationSurcharge: 4, rerollCost: 1, rerollFactor: 3,
-    rerollWindowMs: 456, escapeDamageMultiplier: 3, escapeBloodMultiplier: 4, bloodPerSymbol: 2,
+    rerollWindowMs: 456, unaffordableRerollWindowMs: 123,
+    escapeDamageMultiplier: 3, escapeBloodMultiplier: 4, bloodPerSymbol: 2,
   });
   assert.equal(battle.turn.rerollWindowMs, 456);
   battle.activate('wager');
@@ -275,10 +327,12 @@ test('uses encounter-specific costs, window, blood yield and escape factors', ()
   assert.equal(battle.state.player.bld, 11);
   battle.startSpin(attack);
   stop(battle);
-  battle.reroll(stun);
-  assert.equal(battle.turn.reroll.cost, 3);
-  assert.equal(battle.state.player.bld, 10);
+  assert.equal(battle.turn.reroll.cost, 9);
+  assert.ok(battle.reroll(stun));
+  assert.equal(battle.turn.reroll.cost, 27);
+  assert.equal(battle.state.player.bld, 2);
   stop(battle);
+  assert.equal(battle.turn.rerollWindowMs, 123);
   battle.acceptSpin();
   battle.completeTurn();
   battle.prepareTurn();
