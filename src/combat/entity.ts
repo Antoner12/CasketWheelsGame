@@ -11,7 +11,7 @@ export interface CombatEntity {
 export interface PlayerEntity extends CombatEntity {
   readonly str: number;
   readonly xp: number;
-  readonly rub: number;
+  readonly bld: number;
   readonly level: number;
   readonly availableStatPoints: number;
   readonly spentStatPoints: number;
@@ -32,7 +32,7 @@ export interface PlayerEntityInit {
   readonly def?: number;
   readonly currentHp?: number;
   readonly xp?: number;
-  readonly rub?: number;
+  readonly bld?: number;
   readonly spentStatPoints?: number;
 }
 
@@ -40,7 +40,7 @@ export type OpponentEntityInit =
   Pick<CombatEntity, 'id' | 'name' | 'atk' | 'maxHp'> &
   Partial<Pick<OpponentEntity, 'lck' | 'def' | 'currentHp' | 'instrumentalName'>>;
 
-export type PlayerStatEdit = Partial<Pick<PlayerEntity, PrimaryStat | 'currentHp' | 'xp' | 'rub'>>;
+export type PlayerStatEdit = Partial<Pick<PlayerEntity, PrimaryStat | 'currentHp' | 'xp' | 'bld'>>;
 export type OpponentStatEdit = Partial<Pick<CombatEntity, 'lck' | 'atk' | 'def' | 'maxHp' | 'currentHp'>>;
 
 const HP_PER_STR = 5;
@@ -68,7 +68,7 @@ export function createPlayer({
   lck = 0,
   def = 0,
   xp = 0,
-  rub = 0,
+  bld = 0,
   spentStatPoints = 0,
   currentHp = str * HP_PER_STR,
 }: PlayerEntityInit): PlayerEntity {
@@ -76,12 +76,12 @@ export function createPlayer({
   validateStat('LCK', lck, Number.MIN_SAFE_INTEGER);
   validateStat('DEF', def);
   validateStat('XP', xp);
-  validateStat('RUB', rub);
+  validateStat('BLD', bld);
   validateStat('Spent stat points', spentStatPoints);
 
   const earnedPoints = Math.floor(xp / XP_PER_LEVEL);
   return withHp({
-    id, name, str, lck, atk: str, def, maxHp: str * HP_PER_STR, currentHp, xp, rub,
+    id, name, str, lck, atk: str, def, maxHp: str * HP_PER_STR, currentHp, xp, bld,
     level: earnedPoints + 1,
     availableStatPoints: Math.max(0, earnedPoints - spentStatPoints),
     spentStatPoints,

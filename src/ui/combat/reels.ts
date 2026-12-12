@@ -1,5 +1,5 @@
 import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
-import { playAnimation, reducedMotion } from './animation';
+import { playAnimation, reducedMotion, wait } from './animation';
 
 interface SymbolFace {
   readonly glyph: string;
@@ -17,7 +17,7 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
   },
   ENV: { glyph: '🌐', label: 'Environmental', code: 'ENV', notice: 'Событие локации' },
   XP: { glyph: '🤔', label: 'Обдумать тактику', code: 'XP' },
-  RUB: { glyph: '💵', label: 'Схватить деньгу', code: 'RUB' },
+  BLD: { glyph: '🩸', label: 'Собрать кровь', code: 'BLD' },
   POWER_ATK: { glyph: '⚔️', label: 'Усиленная атака', code: 'ATK+' },
 };
 
@@ -56,26 +56,29 @@ function createReel(index: number) {
   return {
     element,
     clear() {
-      element.classList.remove('reel--matched');
+      element.classList.remove('reel--matched', 'reel--active');
       show();
     },
-    markMatched(matched: boolean) {
-      element.classList.toggle('reel--matched', matched);
-    },
-    async roll(symbol: SlotSymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
-      element.classList.remove('reel--matched');
 
-      if (!reducedMotion()) {
+    async roll(symbol: SlotSymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
+      element.classList.remove('reel--matched', 'reel--active');
+      element.setAttribute('aria-label', `Барабан ${index + 1}: вращение`);
+
+      const duration = 720 + index * 520;
+      if (reducedMotion()) {
+        element.replaceChildren(createFace());
+        await wait(duration, signal);
+      } else {
         const tape = document.createElement('span');
         tape.className = 'reel__tape';
-        const sequence = [...cycle.slice(index), ...cycle, symbol];
+        const sequence = [...cycle, ...cycle, ...cycle.slice(0, index * 2), symbol];
         tape.append(...sequence.map(createFace));
         element.replaceChildren(tape);
 
         await playAnimation(tape, [
           { transform: 'translateY(0)' },
           { transform: `translateY(-${100 * (sequence.length - 1) / sequence.length}%)` },
-        ], { duration: 370 + index * 110, easing: 'cubic-bezier(.15,.55,.3,1)', fill: 'forwards' }, signal);
+        ], { duration, easing: 'cubic-bezier(.25,.35,.3,1)', fill: 'forwards' }, signal);
       }
 
       if (!signal.aborted) show(symbol);
@@ -94,8 +97,17 @@ export function createReels() {
   return {
     element,
     clear: () => reels.forEach((reel) => reel.clear()),
-    markMatches: (multiplier: number) => reels.forEach((reel, index) => reel.markMatched(index < multiplier)),
-    roll: (symbols: SpinSymbols, cycle: readonly SlotSymbol[], signal: AbortSignal) =>
-      Promise.all(reels.map((reel, index) => reel.roll(symbols[index], cycle, signal))),
+    highlight(start: number, count: number) {
+      reels.forEach(({ element }, index) => {
+        element.classList.toggle('reel--matched', index < start + count);
+        element.classList.toggle('reel--active', index >= start && index < start + count);
+      });
+    },
+    async roll(symbols: SpinSymbols, cycle: readonly SlotSymbol[], signal: AbortSignal, onSecond: () => void) {
+      await Promise.all(reels.map(async (reel, index) => {
+        await reel.roll(symbols[index], cycle, signal);
+        if (index === 1 && !signal.aborted) onSecond();
+      }));
+    },
   };
 }

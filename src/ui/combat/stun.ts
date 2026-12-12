@@ -71,14 +71,16 @@ export async function playStunCharge(
   const target = visibleBounds(opponent.sprite);
   const contact = Math.max(0, Math.round(target.left - attacker.right + 2));
   const openSpace = Math.max(0, Math.floor(arena.getBoundingClientRect().right - target.right - 4));
-  const recoil = Math.min(11, openSpace);
+  // A second Stun in the same Frenzy starts from the first impact's position.
+  const origin = opponent.stage.style.transform || 'translateX(0)';
+  const resting = opponent.stage.style.transform || `translateX(${Math.min(11, openSpace)}px)`;
   const overshoot = Math.min(15, openSpace);
   const duration = 590;
   const impact = 0.6;
   const impactHoldEnd = 0.65;
 
   opponent.stage.style.setProperty('--stun-impact-delay', `${duration * impact}ms`);
-  opponent.stage.style.transform = `translateX(${recoil}px)`;
+  opponent.stage.style.transform = resting;
   opponent.setStun(turns);
 
   await Promise.all([
@@ -90,11 +92,11 @@ export async function playStunCharge(
       { transform: 'translateX(0)', offset: 1 },
     ], { duration }, signal),
     playAnimation(opponent.stage, [
-      { transform: 'translateX(0)', offset: 0 },
-      { transform: 'translateX(0)', offset: impact },
-      { transform: 'translateX(0)', offset: impactHoldEnd, easing: 'ease-out' },
-      { transform: `translateX(${overshoot}px)`, offset: 0.78, easing: 'ease-in-out' },
-      { transform: `translateX(${recoil}px)`, offset: 1 },
+      { transform: origin, offset: 0 },
+      { transform: origin, offset: impact },
+      { transform: origin, offset: impactHoldEnd, easing: 'ease-out' },
+      { transform: `${origin} translateX(${overshoot}px)`, offset: 0.78, easing: 'ease-in-out' },
+      { transform: resting, offset: 1 },
     ], { duration }, signal),
   ]);
 }

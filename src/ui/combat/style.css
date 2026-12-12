@@ -3,7 +3,7 @@
   --reel-height: clamp(55px, 9.5dvh, 68px);
   display: flex;
   flex-direction: column;
-  gap: clamp(9px, 1.8dvh, 15px);
+  gap: clamp(7px, 1.65dvh, 15px);
   min-block-size: inherit;
   padding: calc(env(safe-area-inset-top, 0px) + 15px) clamp(12px, 4.5vw, 20px)
     calc(env(safe-area-inset-bottom, 0px) + 16px);
@@ -55,8 +55,8 @@
 
 .combat-health {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
   padding-inline: 5px;
 }
 
@@ -148,11 +148,22 @@
   color: #245c2e;
 }
 
-.fighter-float--reward {
+.fighter-float--reward,
+.fighter-float--blood-loss,
+.fighter-float--hp-loss {
   inset-block-start: -10px;
   color: var(--lcd-dark);
   font-size: 1.2rem;
   white-space: nowrap;
+}
+
+.fighter-float--blood-loss,
+.fighter-float--hp-loss {
+  color: var(--damage-ink);
+}
+
+.fighter-float--hp-loss {
+  inset-block-start: 20px;
 }
 
 .combat-machine {
@@ -185,6 +196,11 @@
   box-shadow: inset 0 -4px 0 var(--lcd-medium-dark);
 }
 
+.reel--active {
+  outline: 3px solid var(--lcd-dark);
+  outline-offset: -4px;
+}
+
 .reel__tape {
   display: block;
   will-change: transform;
@@ -214,7 +230,9 @@
 .combat-screen .spin-button {
   margin-block-start: 0;
   padding: 4px 12px;
-  font: 700 1.65rem/1 var(--ui-font);
+  min-block-size: clamp(46px, 6.4dvh, 54px);
+  font: 700 clamp(1.15rem, 5.3vw, 1.5rem)/1 var(--ui-font);
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
 }
 
@@ -227,9 +245,135 @@
   cursor: default;
 }
 
-.combat-machine--busy .spin-button {
-  outline: 1px dashed var(--lcd-medium-dark);
-  outline-offset: -5px;
+.combat-screen [hidden] {
+  display: none;
+}
+
+.modifier-tray {
+  display: flex;
+  gap: 5px;
+}
+
+.modifier-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 25px;
+  block-size: 25px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  font-size: 0.875rem;
+  font-weight: 850;
+  line-height: 1;
+}
+
+.modifier-icon--frenzy::before {
+  content: '';
+  inline-size: 14px;
+  block-size: 18px;
+  background: currentColor;
+  clip-path: polygon(47% 0, 94% 0, 63% 39%, 100% 39%, 19% 100%, 37% 55%, 0 55%);
+}
+
+.combat-abilities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.combat-screen .modifier-button {
+  --button-face: var(--lcd-light);
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  column-gap: 9px;
+  row-gap: 1px;
+  padding: 5px 4px;
+  font-size: 0.975rem;
+  line-height: 1.1;
+  text-align: start;
+}
+
+.modifier-button .modifier-icon {
+  grid-row: span 2;
+}
+
+.modifier-button small {
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.combat-screen .menu-button[data-status="active"] {
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  border-color: var(--lcd-dark);
+}
+
+.modifier-button[data-status="active"] .modifier-icon {
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+}
+
+.combat-screen .menu-button[data-status="unaffordable"] {
+  background: color-mix(in srgb, var(--lcd-light), var(--lcd-medium-light) 25%);
+  border-style: dashed;
+  color: var(--lcd-medium-dark);
+}
+
+.modifier-button:disabled:not([aria-pressed="true"]) .modifier-icon {
+  color: inherit;
+  background: transparent;
+  border: 1px solid;
+}
+
+.spin-button--awaiting::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  block-size: 4px;
+  background: currentColor;
+  transform-origin: left center;
+  animation: reroll-countdown var(--window-duration) linear forwards;
+}
+
+.spin-button--awaiting:enabled {
+  animation: reroll-pulse var(--window-duration) steps(1, end);
+}
+
+@keyframes reroll-countdown {
+  to { transform: scaleX(0); }
+}
+
+@keyframes reroll-pulse {
+  0%, 50%, 100% { background: var(--lcd-dark); color: var(--lcd-light); }
+  25%, 75% { background: var(--lcd-light); color: var(--lcd-dark); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin-button--awaiting:enabled,
+  .spin-button--awaiting::after {
+    animation: none;
+  }
+}
+
+.combat-screen .escape-button {
+  --button-face: var(--lcd-light);
+  justify-content: space-between;
+  margin-block-start: auto;
+  padding-inline: 12px;
+  border-width: 1px;
+  box-shadow: none;
+  font-size: 1rem;
+}
+
+.escape-button span {
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.combat-screen .escape-button--escaped:disabled {
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  font-size: 0.875rem;
 }
 
 .combat-journal {
@@ -251,6 +395,15 @@
   list-style: none;
   font-size: 0.825rem;
   line-height: 1.3;
+}
+
+.combat-log span {
+  white-space: nowrap;
+}
+
+.combat-log__active {
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
 }
 
 .combat-log-empty {
@@ -300,6 +453,17 @@
   .fighter__portrait {
     inline-size: 64px;
     block-size: 64px;
+  }
+}
+
+@media (max-height: 730px) {
+  .combat-screen {
+    gap: 8px;
+  }
+
+  .combat-machine {
+    gap: 6px;
+    padding: 6px 6px 9px;
   }
 }
 

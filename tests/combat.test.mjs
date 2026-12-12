@@ -8,8 +8,18 @@ import { resolveSpin } from '../src/combat/spin-rules.ts';
 import { symbolsByMode } from '../src/combat/symbols.ts';
 import { createTestBattle } from '../src/encounters/test-battle.ts';
 
+function applySpin(battle, symbols) {
+  if (!battle.startSpin(symbols)) return null;
+  battle.reelStopped(2);
+  battle.reelStopped(3);
+  const result = battle.acceptSpin();
+  battle.completeTurn();
+  battle.prepareTurn();
+  return result;
+}
+
 function forced(battle, symbol, multiplier = 3) {
-  return battle.applySpin(forceSpin(symbolsByMode[battle.slotMode], symbol, multiplier));
+  return applySpin(battle, forceSpin(symbolsByMode[battle.slotMode], symbol, multiplier));
 }
 
 test('starts a new test encounter with the prescribed stats and resources', () => {
@@ -17,7 +27,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
   assert.deepEqual(battle.state, {
     player: {
       id: 'casket', name: 'Casket', str: 2, lck: 0, def: 0, atk: 2, maxHp: 10, currentHp: 10,
-      xp: 0, rub: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
+      xp: 0, bld: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
     opponent: {
       id: 'entity-1', name: 'Дамми Враг', instrumentalName: 'Дамми Врагом',
@@ -124,13 +134,13 @@ test('Stun symbols are independent, equally likely and unaffected by LCK', () =>
   assert.deepEqual(extremeLuck.entries, normalLuck.entries);
   assert.deepEqual(extremeLuck.entries.map(({ probability }) => probability), [1 / 3, 1 / 3, 1 / 3]);
   const samples = [0, 1 / 3, 2 / 3];
-  assert.deepEqual(spin(extremeLuck, () => samples.shift()), ['XP', 'RUB', 'POWER_ATK']);
+  assert.deepEqual(spin(extremeLuck, () => samples.shift()), ['XP', 'BLD', 'POWER_ATK']);
 });
 
 test('counts only the uninterrupted prefix and builds every forced multiplier', () => {
-  assert.deepEqual(resolveSpin(['ATK', 'DMG', 'ATK']), { action: 'ATK', multiplier: 1 });
-  assert.deepEqual(resolveSpin(['ATK', 'ATK', 'DMG']), { action: 'ATK', multiplier: 2 });
-  assert.deepEqual(resolveSpin(['ENV', 'ATK', 'ATK']), { action: 'ENV', multiplier: 1 });
+  assert.deepEqual(resolveSpin(['ATK', 'DMG', 'ATK']), [{ action: 'ATK', reelCount: 1, multiplier: 1 }]);
+  assert.deepEqual(resolveSpin(['ATK', 'ATK', 'DMG']), [{ action: 'ATK', reelCount: 2, multiplier: 2 }]);
+  assert.deepEqual(resolveSpin(['ENV', 'ATK', 'ATK']), [{ action: 'ENV', reelCount: 1, multiplier: 1 }]);
 
   for (const symbols of Object.values(symbolsByMode)) {
     for (const action of symbols) {
@@ -138,7 +148,7 @@ test('counts only the uninterrupted prefix and builds every forced multiplier', 
         const roll = forceSpin(symbols, action, multiplier);
         assert.equal(roll.length, 3);
         assert.ok(roll.every((symbol) => symbols.includes(symbol)));
-        assert.deepEqual(resolveSpin(roll), { action, multiplier });
+        assert.deepEqual(resolveSpin(roll), [{ action, reelCount: multiplier, multiplier }]);
       }
     }
   }
@@ -150,12 +160,12 @@ test('applies ATK × multiplier minus DEF once in either direction, at least one
     { id: 'p', name: 'Player', str: 5, def: 4 },
     { id: 'o', name: 'Enemy', atk: 4, maxHp: 30, def: 3 },
   );
-  assert.equal(forced(battle, 'ATK').hpChange, -12);
-  assert.equal(forced(battle, 'DMG').hpChange, -8);
+  assert.equal(forced(battle, 'ATK').effects[0].hpChange, -12);
+  assert.equal(forced(battle, 'DMG').effects[0].hpChange, -8);
   battle.updateOpponent({ def: 99 });
   battle.updatePlayer({ def: 99 });
-  assert.equal(forced(battle, 'ATK').hpChange, -1);
-  assert.equal(forced(battle, 'DMG').hpChange, -1);
+  assert.equal(forced(battle, 'ATK').effects[0].hpChange, -1);
+  assert.equal(forced(battle, 'DMG').effects[0].hpChange, -1);
   assert.equal(battle.state.player.currentHp, 16);
   assert.equal(battle.state.opponent.currentHp, 17);
 });
@@ -163,34 +173,34 @@ test('applies ATK × multiplier minus DEF once in either direction, at least one
 for (const duration of [1, 2, 3]) {
   test(`Stun ×${duration} lasts through precisely ${duration} subsequent spin(s)`, () => {
     const battle = createTestBattle();
-    assert.equal(forced(battle, 'STUN', duration).multiplier, duration);
+    assert.equal(forced(battle, 'STUN', duration).effects[0].multiplier, duration);
     assert.equal(battle.state.stunSpinsRemaining, duration);
     assert.equal(battle.slotMode, 'stun');
-    assert.throws(() => battle.applySpin(['ATK', 'ATK', 'ATK']), RangeError);
+    assert.throws(() => applySpin(battle, ['ATK', 'ATK', 'ATK']), RangeError);
     assert.equal(battle.state.stunSpinsRemaining, duration);
 
     for (let remaining = duration - 1; remaining >= 0; remaining -= 1) {
-      assert.equal(forced(battle, 'XP', 1).xpGain, 1);
+      assert.equal(forced(battle, 'XP', 1).effects[0].xpGain, 1);
       assert.equal(battle.state.stunSpinsRemaining, remaining);
       assert.equal(battle.slotMode, remaining ? 'stun' : 'normal');
     }
-    assert.throws(() => battle.applySpin(['XP', 'XP', 'XP']), RangeError);
+    assert.throws(() => applySpin(battle, ['XP', 'XP', 'XP']), RangeError);
     assert.equal(battle.state.player.xp, duration);
   });
 }
 
-test('uses Stun multipliers for XP, RUB and boosted ATK', () => {
+test('uses Stun multipliers for XP, BLD and boosted ATK', () => {
   const battle = createTestBattle();
   battle.updatePlayer({ xp: 9 });
   battle.updateOpponent({ def: 1 });
   forced(battle, 'STUN');
-  assert.equal(forced(battle, 'XP').xpGain, 3);
+  assert.equal(forced(battle, 'XP').effects[0].xpGain, 3);
   assert.equal(battle.state.player.xp, 12);
   assert.equal(battle.state.player.level, 2);
   assert.equal(battle.state.player.availableStatPoints, 1);
-  assert.equal(forced(battle, 'RUB').rubGain, 30);
-  assert.equal(battle.state.player.rub, 30);
-  assert.equal(forced(battle, 'POWER_ATK').hpChange, -8);
+  assert.equal(forced(battle, 'BLD').effects[0].bldGain, 30);
+  assert.equal(battle.state.player.bld, 30);
+  assert.equal(forced(battle, 'POWER_ATK').effects[0].hpChange, -8);
   assert.equal(battle.state.opponent.currentHp, 2);
   assert.equal(battle.slotMode, 'normal');
 });
@@ -201,10 +211,10 @@ test('test-enemy and location placeholders add history entries without changing 
   const enemy = forced(battle, 'ENEMY_ABILITY', 2);
   const environment = forced(battle, 'ENV', 3);
   assert.deepEqual(battle.state, original);
-  assert.equal(enemy.hpChange, 0);
-  assert.equal(environment.hpChange, 0);
+  assert.equal(enemy.effects[0].hpChange, 0);
+  assert.equal(environment.effects[0].hpChange, 0);
   assert.deepEqual(battle.history, [enemy, environment]);
-  assert.deepEqual(battle.history.map(({ action, multiplier }) => [action, multiplier]), [
+  assert.deepEqual(battle.history.map(({ effects: [{ action, multiplier }] }) => [action, multiplier]), [
     ['ENEMY_ABILITY', 2], ['ENV', 3],
   ]);
 });
@@ -228,8 +238,8 @@ test('enemy and location handlers receive the unchanged multiplier and can inter
     },
   );
 
-  assert.equal(forced(battle, 'ENEMY_ABILITY', 2).hpChange, -1);
-  assert.equal(forced(battle, 'ENV', 3).hpChange, 1);
+  assert.equal(forced(battle, 'ENEMY_ABILITY', 2).effects[0].hpChange, -1);
+  assert.equal(forced(battle, 'ENV', 3).effects[0].hpChange, 1);
   assert.equal(battle.state.player.currentHp, 10);
   assert.deepEqual(calls, [['enemy', 'p', 2], ['env', 'o', 3]]);
 });
@@ -240,9 +250,9 @@ for (const [symbol, role, status] of [
 ]) {
   test(`reports ${status}, clamps overkill and locks the combat until restart`, () => {
     const battle = createTestBattle();
-    assert.equal(forced(battle, symbol).hpChange, -6);
+    assert.equal(forced(battle, symbol).effects[0].hpChange, -6);
     const finalTurn = forced(battle, symbol);
-    assert.equal(finalTurn.hpChange, -4);
+    assert.equal(finalTurn.effects[0].hpChange, -4);
     assert.equal(finalTurn.status, status);
     assert.equal(battle.state[role].currentHp, 0);
 
@@ -268,7 +278,7 @@ test('restores either participant independently and limits history to three snap
   forced(battle, 'ENV');
   const damage = forced(battle, 'DMG', 2);
   const roll = ['ATK', 'ATK', 'ENV'];
-  const attack = battle.applySpin(roll);
+  const attack = applySpin(battle, roll);
   roll[0] = 'STUN';
   const event = forced(battle, 'ENEMY_ABILITY', 1);
   assert.deepEqual(attack.symbols, ['ATK', 'ATK', 'ENV']);
@@ -288,10 +298,10 @@ test('restores either participant independently and limits history to three snap
 test('restart restores initial statistics, resources, HP, Stun and history', () => {
   const battle = createTestBattle();
   const original = battle.state;
-  battle.updatePlayer({ str: 5, currentHp: 3, lck: 100, def: 3, xp: 11, rub: 7 });
+  battle.updatePlayer({ str: 5, currentHp: 3, lck: 100, def: 3, xp: 11, bld: 7 });
   battle.updateOpponent({ maxHp: 20, currentHp: 12, atk: 8, lck: 5, def: 4 });
   forced(battle, 'STUN');
-  forced(battle, 'RUB');
+  forced(battle, 'BLD');
   assert.equal(battle.slotMode, 'stun');
   battle.restart();
   assert.deepEqual(battle.state, original);
@@ -303,7 +313,7 @@ test('restart restores initial statistics, resources, HP, Stun and history', () 
 test('restart with current stats refills HP and clears battle effects and history', () => {
   const battle = createTestBattle();
   const original = battle.state;
-  battle.updatePlayer({ str: 3, def: 1, lck: 4, currentHp: 6, xp: 9, rub: 40 });
+  battle.updatePlayer({ str: 3, def: 1, lck: 4, currentHp: 6, xp: 9, bld: 40 });
   battle.updateOpponent({ maxHp: 17, atk: 5, lck: 2, def: 2, currentHp: 3 });
   forced(battle, 'STUN');
   forced(battle, 'XP', 3);
@@ -322,7 +332,7 @@ test('restart with current stats refills HP and clears battle effects and histor
   assert.equal(battle.slotMode, 'normal');
   assert.equal(battle.slotDistribution.effectiveLuck, 2);
   assert.deepEqual(battle.history, []);
-  assert.equal(forced(battle, 'ATK', 1).hpChange, -1);
+  assert.equal(forced(battle, 'ATK', 1).effects[0].hpChange, -1);
 
   battle.restart();
   assert.deepEqual(battle.state, original);

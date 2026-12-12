@@ -1,9 +1,11 @@
 import type { CombatState } from '../../combat/combat-system';
 import { MAX_STRENGTH } from '../../combat/entity';
 import type { CombatRole, OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
+import { forceSpin } from '../../combat/forced-spin';
+import type { TurnInfo, TurnPhase } from '../../combat/turn';
 import type { SlotDistribution } from '../../combat/slots';
 import { symbolsByMode } from '../../combat/symbols';
-import type { SlotMode, SlotSymbol, SpinMultiplier } from '../../combat/symbols';
+import type { SlotMode, SpinSymbols } from '../../combat/symbols';
 import { createButton } from '../button';
 import { symbolFaces } from './reels';
 import './debugger.css';
@@ -15,7 +17,7 @@ interface DebuggerActions {
   playerHealLabel: string;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
   editOpponent: (key: keyof OpponentStatEdit, value: number) => void;
-  force: (symbol: SlotSymbol, multiplier: SpinMultiplier) => void;
+  force: (symbols: SpinSymbols) => void;
 }
 
 type StatField<Key extends string> = {
@@ -33,7 +35,7 @@ const playerFields: readonly StatField<keyof PlayerStatEdit>[] = [
   { key: 'currentHp', label: 'HP сейчас', editable: true, min: 0 },
   { key: 'maxHp', label: 'HP макс.', editable: false },
   { key: 'xp', label: 'XP', editable: true, min: 0 },
-  { key: 'rub', label: 'RUB', editable: true, min: 0 },
+  { key: 'bld', label: 'BLD', editable: true, min: 0 },
 ];
 
 const opponentFields: readonly StatField<keyof OpponentStatEdit>[] = [
@@ -45,6 +47,13 @@ const opponentFields: readonly StatField<keyof OpponentStatEdit>[] = [
 ];
 
 const modeNames: Record<SlotMode, string> = { normal: 'Normal', stun: 'Stun' };
+const phaseNames: Record<TurnPhase, string> = {
+  preparation: 'Подготовка к спину',
+  spinning: 'Вращение барабанов',
+  awaiting: 'Ожидание принятия',
+  applying: 'Применение эффектов',
+  completed: 'Ход завершён',
+};
 const multipliers = [1, 2, 3] as const;
 const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 2 });
 
@@ -118,7 +127,10 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force']) {
     const name = document.createElement('span');
     name.textContent = symbolFaces[symbol].label;
     const actions = multipliers.map((multiplier) => {
-      const button = createButton({ label: `×${multiplier}`, onPress: () => onForce(symbol, multiplier) });
+      const button = createButton({
+        label: `×${multiplier}`,
+        onPress: () => onForce(forceSpin(symbolsByMode[mode], symbol, multiplier)),
+      });
       button.setAttribute('aria-label', `${symbolFaces[symbol].label} ×${multiplier}`);
       return button;
     });
@@ -132,6 +144,42 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force']) {
     render(active: boolean, enabled: boolean) {
       element.classList.toggle('debugger-forces--active', active);
       buttons.forEach((button) => { button.disabled = !active || !enabled; });
+    },
+  };
+}
+
+function createCustomSpin(onForce: DebuggerActions['force']) {
+  const element = document.createElement('fieldset');
+  element.className = 'debugger-custom';
+  const legend = document.createElement('legend');
+  legend.textContent = 'Своя комбинация';
+  element.append(legend);
+  const selects = [1, 2, 3].map((number) => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `Барабан ${number}`);
+    element.append(select);
+    return select;
+  });
+  const button = createButton({
+    label: 'Крутить',
+    onPress: () => onForce([selects[0].value, selects[1].value, selects[2].value] as SpinSymbols),
+  });
+  element.append(button);
+  let currentMode: SlotMode | undefined;
+  return {
+    element,
+    render(mode: SlotMode, enabled: boolean) {
+      element.disabled = !enabled;
+      if (mode === currentMode) return;
+      currentMode = mode;
+      for (const select of selects) {
+        select.replaceChildren(...symbolsByMode[mode].map((symbol) => {
+          const face = symbolFaces[symbol];
+          const option = new Option(`${face.glyph} ${face.code}`, symbol);
+          option.title = face.label;
+          return option;
+        }));
+      }
     },
   };
 }
@@ -169,11 +217,24 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
   element.className = 'combat-debugger';
   element.setAttribute('aria-labelledby', 'combat-debugger-title');
   element.innerHTML = `
-    <h2 id="combat-debugger-title">Combat Debugger</h2>
+    <header>
+      <h2 id="combat-debugger-title">Combat Debugger</h2>
+      <dl class="debugger-turn">
+        <div><dt>Фаза хода</dt><dd data-metric="phase"></dd></div>
+        <div><dt>Wager</dt><dd data-metric="wager"></dd></div>
+        <div><dt>Frenzy</dt><dd data-metric="frenzy"></dd></div>
+        <div><dt>Reroll</dt><dd data-metric="rerolls"></dd></div>
+        <div><dt>Следующий</dt><dd data-metric="cost"></dd></div>
+      </dl>
+    </header>
     <div class="debugger-content">
       <section aria-labelledby="debugger-stats-title">
         <h3 id="debugger-stats-title">Stats Editor</h3>
         <div class="debugger-columns debugger-stats-group"></div>
+      </section>
+      <section aria-labelledby="debugger-force-title">
+        <h3 id="debugger-force-title">Forced Spins</h3>
+        <div class="debugger-forces-group"></div>
       </section>
       <section aria-labelledby="debugger-monitor-title">
         <h3 id="debugger-monitor-title">Slot Probability Monitor</h3>
@@ -189,10 +250,6 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
           <tbody></tbody>
         </table>
       </section>
-      <section aria-labelledby="debugger-force-title">
-        <h3 id="debugger-force-title">Forced Spins</h3>
-        <div class="debugger-forces-group"></div>
-      </section>
     </div>
     <section class="debugger-battle-controls" aria-labelledby="debugger-controls-title">
       <h3 id="debugger-controls-title">Управление боем</h3>
@@ -205,13 +262,21 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
   playerStats.element.append(progression);
   element.querySelector('.debugger-stats-group')!.append(playerStats.element, opponentStats.element);
 
+  const custom = createCustomSpin(actions.force);
   const normalForces = createForceGroup('normal', actions.force);
   const stunForces = createForceGroup('stun', actions.force);
-  element.querySelector('.debugger-forces-group')!.append(normalForces.element, stunForces.element);
+  const forces = element.querySelector('.debugger-forces-group')!;
+  forces.before(custom.element);
+  forces.append(normalForces.element, stunForces.element);
 
   const controls = createBattleControls(actions);
   element.querySelector('.debugger-battle-controls')!.append(controls.element);
 
+  const phase = element.querySelector('[data-metric="phase"]')!;
+  const wager = element.querySelector('[data-metric="wager"]')!;
+  const frenzy = element.querySelector('[data-metric="frenzy"]')!;
+  const rerolls = element.querySelector('[data-metric="rerolls"]')!;
+  const cost = element.querySelector('[data-metric="cost"]')!;
   const playerLuck = element.querySelector('[data-metric="player-luck"]')!;
   const enemyLuck = element.querySelector('[data-metric="enemy-luck"]')!;
   const effectiveLuck = element.querySelector('[data-metric="effective-luck"]')!;
@@ -223,7 +288,13 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
   workspace.classList.add('game-workspace--debug');
 
   return {
-    render(state: CombatState, distribution: SlotDistribution, busy: boolean) {
+    render(state: CombatState, distribution: SlotDistribution, turn: TurnInfo) {
+      const busy = !turn.canEditStats;
+      phase.textContent = phaseNames[turn.phase];
+      wager.textContent = turn.wager.status === 'active' ? 'Вкл' : 'Выкл';
+      frenzy.textContent = turn.frenzy.status === 'active' ? 'Вкл' : 'Выкл';
+      rerolls.textContent = String(turn.rerollCount);
+      cost.textContent = `${turn.reroll.cost} BLD`;
       playerStats.render(state.player, busy);
       opponentStats.render(state.opponent, busy);
       progression.textContent = `Уровень ${state.player.level} · свободных очков: ${state.player.availableStatPoints}`;
@@ -243,7 +314,8 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
         row.insertCell().textContent = percent.format(probability);
         return row;
       }));
-      const canSpin = !busy && state.status === 'ongoing';
+      const canSpin = turn.canStart;
+      custom.render(distribution.mode, canSpin);
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
       controls.setBusy(busy);
