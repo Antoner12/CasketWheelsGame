@@ -4,7 +4,7 @@ import type { PlayerEntityInit } from '../combat/entity.ts';
 import { dummyEnemy } from './enemies/dummy.ts';
 
 export const testCombatants = {
-  player: { id: 'casket', name: 'Casket', str: 2, lck: 0, def: 0, xp: 0, rub: 0 },
+  player: { id: 'casket', name: 'Casket', str: 2, lck: 0, def: 0, xp: 0, bld: 0 },
   opponent: dummyEnemy.stats,
 } as const satisfies { player: PlayerEntityInit; opponent: CombatOpponentInit };
 

@@ -261,3 +261,102 @@
     min-block-size: 44px;
   }
 }
+
+.debugger-turn {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 1px;
+  margin: 0;
+  border-block-end: 1px solid var(--lcd-medium-dark);
+  background: var(--lcd-medium-dark);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.debugger-turn > div {
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--lcd-light), var(--lcd-medium-light) 35%);
+}
+
+.debugger-turn > div:first-child {
+  grid-column: 1 / -1;
+  background: var(--lcd-medium-dark);
+  color: var(--lcd-light);
+}
+
+.debugger-turn dd {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  font-weight: 750;
+}
+
+.debugger-custom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  min-inline-size: 0;
+  margin: 0 0 10px;
+  padding: 6px;
+  border: 1px solid var(--lcd-medium-dark);
+}
+
+.debugger-custom select {
+  min-inline-size: 0;
+  padding: 2px;
+  border: 1px solid var(--lcd-medium-dark);
+  border-radius: 0;
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+  font: 650 0.85rem var(--ui-font);
+}
+
+.debugger-custom .menu-button {
+  grid-column: 1 / -1;
+  padding: 4px 8px;
+  border-width: 1px;
+  box-shadow: none;
+  font-size: 0.85rem;
+}
+
+.debugger-custom .menu-button,
+.debugger-custom select {
+  min-block-size: 36px;
+}
+
+.debugger-custom:disabled :is(.menu-button, select) {
+  background: var(--lcd-light);
+  color: var(--lcd-medium-dark);
+  border-style: dashed;
+  cursor: default;
+  transform: none;
+}
+
+@container (min-width: 520px) {
+  .debugger-controls {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .debugger-controls__wide {
+    grid-column: span 2;
+  }
+
+  .debugger-turn {
+    grid-template-columns: 2.4fr 1fr 1fr 1fr 1.25fr;
+  }
+
+  .debugger-turn > div:first-child,
+  .debugger-custom .menu-button {
+    grid-column: auto;
+  }
+
+  .debugger-custom {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (pointer: coarse) {
+  .debugger-custom .menu-button,
+  .debugger-custom select {
+    min-block-size: 44px;
+  }
+}

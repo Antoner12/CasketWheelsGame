@@ -8,7 +8,7 @@ export const slotWeights = {
   },
   stun: {
     XP: 33,
-    RUB: 33,
+    BLD: 33,
     POWER_ATK: 33,
   },
 } as const;
@@ -21,7 +21,7 @@ export const luckConfig = {
 export type SlotMode = keyof typeof slotWeights;
 export type SlotSymbol = keyof typeof slotWeights.normal | keyof typeof slotWeights.stun;
 export type SpinSymbols = readonly [SlotSymbol, SlotSymbol, SlotSymbol];
-export type SpinMultiplier = 1 | 2 | 3;
+export type ReelCount = 1 | 2 | 3;
 
 export const symbolsByMode = {
   normal: Object.keys(slotWeights.normal) as (keyof typeof slotWeights.normal)[],

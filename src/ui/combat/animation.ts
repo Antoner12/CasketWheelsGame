@@ -22,3 +22,16 @@ export async function playAnimation(
     signal.removeEventListener('abort', cancel);
   }
 }
+
+export function wait(duration: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(done, duration);
+    function done() {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    }
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
