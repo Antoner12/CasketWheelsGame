@@ -2,16 +2,18 @@ import Phaser from 'phaser';
 import { CombatSystem } from '../combat/combat-system';
 import type { CombatLocation, CombatOpponentInit } from '../combat/combat-system';
 import type { CombatRole, PlayerEntityInit } from '../combat/entity';
-import { forceSpin } from '../combat/forced-spin';
 import { spin } from '../combat/slots';
-import type { SlotSymbol, SpinMultiplier } from '../combat/symbols';
+import type { SpinSymbols } from '../combat/symbols';
+import type { TurnRules } from '../combat/turn';
 import { sceneKeys } from '../config';
+import { wait } from '../ui/combat/animation';
 import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
 
 export interface CombatSceneData {
   participants: { player: PlayerEntityInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
+  rules?: Partial<TurnRules>;
   portraits: Record<CombatRole, string>;
   landscape?: string;
   debug?: {
@@ -20,17 +22,12 @@ export interface CombatSceneData {
   };
 }
 
-interface ForcedTurn {
-  readonly symbol: SlotSymbol;
-  readonly multiplier: SpinMultiplier;
-}
-
 export class CombatScene extends Phaser.Scene {
   private encounter!: CombatSceneData;
   private combat!: CombatSystem;
   private view!: ReturnType<typeof mountCombatView>;
   private debuggerPanel?: ReturnType<typeof mountCombatDebugger>;
-  private turn: AbortController | null = null;
+  private playback: AbortController | null = null;
 
   constructor() {
     super(sceneKeys.combat);
@@ -38,7 +35,8 @@ export class CombatScene extends Phaser.Scene {
 
   init(encounter: CombatSceneData) {
     this.encounter = encounter;
-    this.combat = new CombatSystem(encounter.participants.player, encounter.participants.opponent, encounter.location);
+    const { participants, location, rules } = encounter;
+    this.combat = new CombatSystem(participants.player, participants.opponent, location, rules);
   }
 
   create() {
@@ -46,7 +44,14 @@ export class CombatScene extends Phaser.Scene {
     if (!host) throw new Error('Missing combat host');
 
     const { portraits, landscape, debug } = this.encounter;
-    this.view = mountCombatView(host, this.combat.state, portraits, () => { void this.runTurn(); }, landscape);
+    this.view = mountCombatView(host, this.combat.state, portraits, {
+      spin: () => { void this.roll('spin'); },
+      reroll: () => { void this.roll('reroll'); },
+      activate: (modifier) => {
+        if (this.combat.activate(modifier)) this.renderCombat();
+      },
+      escape: () => { void this.escape(); },
+    }, landscape);
 
     if (debug) {
       const workspace = host.closest<HTMLElement>('.game-workspace');
@@ -55,88 +60,102 @@ export class CombatScene extends Phaser.Scene {
       this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, {
         playerHealLabel: debug.playerHealLabel,
         exit: () => {
-          this.cancelTurn();
+          this.cancelPlayback();
           this.scene.start(debug.returnScene);
         },
         restart: (keepStats) => this.restartBattle(keepStats),
         restore: (role) => {
-          if (this.turn) return;
           this.combat.restoreHealth(role);
           this.renderCombat();
         },
         editPlayer: (key, value) => {
-          if (this.turn) return;
           this.combat.updatePlayer({ [key]: value });
           this.renderCombat();
         },
         editOpponent: (key, value) => {
-          if (this.turn) return;
           this.combat.updateOpponent({ [key]: value });
           this.renderCombat();
         },
-        force: (symbol, multiplier) => { void this.runTurn({ symbol, multiplier }); },
+        force: (symbols) => { void this.roll('spin', symbols); },
       });
     }
 
     this.renderCombat();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.cancelTurn();
+      this.cancelPlayback();
       this.debuggerPanel?.remove();
       this.debuggerPanel = undefined;
       this.view.remove();
     });
   }
 
-  private renderCombat() {
-    const state = this.combat.state;
-    const busy = this.turn !== null;
-    this.view.render(state, busy);
-    this.view.setBusy(busy, state);
-    this.debuggerPanel?.render(state, this.combat.slotDistribution, busy);
+  private renderCombat(state = this.combat.state) {
+    const { turn, escapePenalty } = this.combat;
+    this.view.render(state, turn, escapePenalty);
+    this.debuggerPanel?.render(state, this.combat.distributionFor(state), turn);
   }
 
-  private cancelTurn() {
-    const turn = this.turn;
-    this.turn = null;
-    turn?.abort();
+  private cancelPlayback() {
+    this.playback?.abort();
+    this.playback = null;
   }
 
   private restartBattle(keepStats: boolean) {
-    this.cancelTurn();
+    this.cancelPlayback();
     this.combat.restart({ keepStats });
-    this.view.clearReels();
-    this.view.updateLog(this.combat.history);
+    this.view.reset();
     this.renderCombat();
   }
 
-  private async runTurn(forced?: ForcedTurn) {
-    if (this.turn || this.combat.state.status !== 'ongoing') return;
-
+  private async roll(action: 'spin' | 'reroll', forced?: SpinSymbols) {
     const distribution = this.combat.slotDistribution;
-    const cycle = distribution.entries.map(({ symbol }) => symbol);
-    if (forced && !cycle.includes(forced.symbol)) return;
+    const symbols = forced ?? spin(distribution);
+    const started = action === 'reroll' ? this.combat.reroll(symbols) : this.combat.startSpin(symbols);
+    if (!started) return;
 
-    const turn = new AbortController();
-    this.turn = turn;
+    // Replacing a roll synchronously closes its window and cancels its callbacks.
+    this.cancelPlayback();
+    this.playback = new AbortController();
+    const { signal } = this.playback;
+    this.renderCombat();
+    if (forced) this.view.focusBattle();
+
+    const cycle = distribution.entries.map(({ symbol }) => symbol);
+    await this.view.roll(symbols, cycle, signal, () => {
+      this.combat.reelStopped(2);
+      this.renderCombat();
+    });
+    if (signal.aborted) return;
+    this.combat.reelStopped(3);
     this.renderCombat();
 
-    try {
-      const symbols = forced ? forceSpin(cycle, forced.symbol, forced.multiplier) : spin(distribution);
-      await this.view.roll(symbols, cycle, turn.signal);
-      if (turn.signal.aborted) return;
+    await wait(this.combat.turn.rerollWindowMs, signal);
+    if (signal.aborted) return;
+    if (!this.combat.acceptSpin()) return;
+    await this.view.showEffects(this.combat.history, this.combat.state, signal, (snapshot) => this.renderCombat(snapshot));
+    await this.finishTurn(signal);
+  }
 
-      const result = this.combat.applySpin(symbols);
-      if (!result) return;
+  private async escape() {
+    const penalty = this.combat.escape();
+    if (!penalty) return;
+    this.playback = new AbortController();
+    const { signal } = this.playback;
+    this.renderCombat();
+    await this.view.showEscape(penalty, signal);
+    await this.finishTurn(signal);
+  }
 
-      this.view.markMatches(result.multiplier);
-      this.view.updateLog(this.combat.history);
+  private async finishTurn(signal: AbortSignal) {
+    if (signal.aborted) return;
+    this.combat.completeTurn();
+    if (this.combat.state.status === 'ongoing') {
       this.renderCombat();
-      await this.view.showEffect(result, this.combat.state, turn.signal);
-    } finally {
-      if (this.turn === turn) {
-        this.turn = null;
-        this.renderCombat();
-      }
+      await wait(220, signal);
+      if (signal.aborted) return;
+      this.combat.prepareTurn();
     }
+    this.playback = null;
+    this.renderCombat();
   }
 }
