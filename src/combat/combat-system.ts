@@ -1,14 +1,15 @@
-import { createOpponent, createPlayer, withHp } from './entity.ts';
+import { createOpponent, createPlayer, withHp, withResources } from './entity.ts';
 import type {
   CombatEntity,
   CombatRole,
-  OpponentEntity,
   OpponentEntityInit,
   OpponentStatEdit,
-  PlayerEntity,
   PlayerEntityInit,
   PlayerStatEdit,
 } from './entity.ts';
+import { damageAfterDefense, editStats, initialStats } from './battle-stats.ts';
+import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
+import type { EffectDefinition, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
 import { resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
@@ -19,9 +20,7 @@ import type { Modifier, TurnRules, TurnState } from './turn.ts';
 
 export type CombatStatus = 'ongoing' | 'victory' | 'defeat' | 'escape';
 
-export interface CombatState {
-  readonly player: PlayerEntity;
-  readonly opponent: OpponentEntity;
+export interface CombatState extends EffectState {
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
 }
@@ -35,9 +34,18 @@ export interface SpinEffect extends SpinAction {
   readonly state: CombatState;
 }
 
+export interface SpecialFrame extends EffectFrame<CombatState> {
+  readonly group: number;
+  readonly name: string;
+  readonly icon: string;
+  readonly message: string;
+}
+
 export interface SpinResult {
   readonly symbols: SpinSymbols;
   readonly effects: readonly SpinEffect[];
+  readonly applications: readonly SpecialFrame[];
+  readonly overTime: readonly EffectFrame<CombatState>[];
   readonly status: CombatStatus;
 }
 
@@ -51,7 +59,13 @@ interface HpEffect {
   readonly change: number;
 }
 
-export type SpecialAction = (state: CombatState, multiplier: number) => HpEffect | void;
+export interface SpecialAction {
+  readonly name: string;
+  readonly icon: string;
+  readonly message?: string;
+  readonly scaleWithCombo: boolean;
+  readonly effects: (state: CombatState, multiplier: number) => readonly EffectDefinition[];
+}
 
 export interface CombatOpponentInit extends OpponentEntityInit {
   readonly secondaryAbility?: SpecialAction;
@@ -78,7 +92,7 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 }
 
 function attackDamage(atk: number, multiplier: number, def: number): number {
-  return Math.max(1, atk * multiplier - def);
+  return damageAfterDefense(atk * multiplier, def);
 }
 
 export class CombatSystem {
@@ -105,8 +119,8 @@ export class CombatSystem {
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
     this.initialState = Object.freeze({
-      player: playerEntity,
-      opponent: opponentEntity,
+      ...initialStats(playerEntity, opponentEntity),
+      activeEffects: Object.freeze([]),
       stunSpinsRemaining: 0,
       status: getStatus(playerEntity, opponentEntity),
     });
@@ -199,10 +213,29 @@ export class CombatSystem {
       state = effect.state;
     }
 
-    const status = getStatus(state.player, state.opponent);
+    // Queue new effects after every symbol group, so even a later Frenzy hit
+    // uses the defenses in force at the start of this spin.
+    const applications: SpecialFrame[] = [];
+    for (const [group, { action, multiplier }] of effects.entries()) {
+      const source = action === 'ENV' ? this.environmentalEvent
+        : action === 'ENEMY_ABILITY' ? this.enemyAbility : undefined;
+      if (!source) continue;
+      const inputs = source.effects(state, source.scaleWithCombo ? multiplier : 1);
+      const { name, icon, message = name } = source;
+      for (let i = 0; i < (this.turnState.wager ? 2 : 1); i++) {
+        const frame = applyEffects(state, inputs);
+        applications.push(Object.freeze({ group, name, icon, message, ...frame }));
+        state = frame.state;
+      }
+    }
+
+    const phase = advanceEffects(state, this.state.activeEffects);
     const stunSpinsRemaining = state.stunSpinsRemaining - (this.slotMode === 'stun' ? 1 : 0);
-    this.currentState = Object.freeze({ ...state, stunSpinsRemaining, status });
-    const result = Object.freeze({ symbols, effects: Object.freeze(effects), status });
+    this.currentState = this.checkOutcome(Object.freeze({ ...phase.state, stunSpinsRemaining }));
+    const result = Object.freeze({
+      symbols, effects: Object.freeze(effects), applications: Object.freeze(applications),
+      overTime: phase.frames, status: this.currentState.status,
+    });
     this.recentSpins = Object.freeze([...this.recentSpins, result].slice(-SPIN_HISTORY_LIMIT));
     return result;
   }
@@ -212,17 +245,25 @@ export class CombatSystem {
     const penalty = this.escapePenalty;
     const { player } = this.state;
     this.turnState = { ...initialTurn, phase: 'applying' };
-    this.currentState = Object.freeze({
+    this.currentState = clearEffects(Object.freeze({
       ...this.state,
-      player: createPlayer({ ...player, currentHp: player.currentHp - penalty.hpLoss, bld: player.bld - penalty.bldLoss }),
+      player: withHp(withResources(player, player.xp, player.bld - penalty.bldLoss), player.currentHp - penalty.hpLoss),
       stunSpinsRemaining: 0,
       status: 'escape',
-    });
+    }));
     return penalty;
   }
 
+  // The result is calculated atomically on acceptance. Playback consumes the
+  // recorded frames with input locked until both phases have finished.
+  beginOverTime(): void {
+    if (this.turnState.phase === 'applying') this.turnState = { ...this.turnState, phase: 'overTime' };
+  }
+
   completeTurn(): void {
-    if (this.turnState.phase === 'applying') this.turnState = { ...initialTurn, phase: 'completed' };
+    if (this.turnState.phase === 'applying' || this.turnState.phase === 'overTime') {
+      this.turnState = { ...initialTurn, phase: 'completed' };
+    }
   }
 
   prepareTurn(): void {
@@ -231,12 +272,12 @@ export class CombatSystem {
 
   updatePlayer(patch: PlayerStatEdit): void {
     if (!this.turn.canEditStats) return;
-    this.updateParticipants(createPlayer({ ...this.state.player, ...patch }), this.state.opponent);
+    this.updateParticipants(editStats(this.state, patch, {}));
   }
 
   updateOpponent(patch: OpponentStatEdit): void {
     if (!this.turn.canEditStats) return;
-    this.updateParticipants(this.state.player, createOpponent({ ...this.state.opponent, ...patch }));
+    this.updateParticipants(editStats(this.state, {}, patch));
   }
 
   restoreHealth(role: CombatRole): number {
@@ -246,9 +287,26 @@ export class CombatSystem {
     return entity.maxHp - entity.currentHp;
   }
 
+  applyEffect(definition: EffectDefinition) {
+    if (!this.turn.canStart) return null;
+    const frame = applyEffects(this.state, [definition]);
+    this.updateParticipants(frame.state);
+    return frame.events;
+  }
+
+  removeEffect(id: string, target: CombatRole) {
+    if (!this.turn.canStart) return null;
+    const frame = removeEffect(this.state, id, target);
+    if (!frame) return null;
+    this.updateParticipants(frame.state);
+    return frame.events;
+  }
+
   restart({ keepStats = false }: { keepStats?: boolean } = {}): void {
-    const { player, opponent } = this.state;
+    const clean = clearEffects(this.state);
+    const { player, opponent } = clean;
     this.currentState = keepStats ? Object.freeze({
+      ...clean,
       player: withHp(player, player.maxHp),
       opponent: withHp(opponent, opponent.maxHp),
       stunSpinsRemaining: 0,
@@ -273,10 +331,14 @@ export class CombatSystem {
     this.currentState = Object.freeze({ ...this.state, player });
   }
 
-  private updateParticipants(player: PlayerEntity, opponent: OpponentEntity): void {
-    const status = this.state.status === 'ongoing' ? getStatus(player, opponent) : this.state.status;
-    this.currentState = Object.freeze({ ...this.state, player, opponent, status });
-    if (status !== 'ongoing') this.turnState = { ...initialTurn, phase: 'completed' };
+  private checkOutcome(state: CombatState): CombatState {
+    const status = state.status === 'ongoing' ? getStatus(state.player, state.opponent) : state.status;
+    return status === 'ongoing' ? state : clearEffects(Object.freeze({ ...state, status }));
+  }
+
+  private updateParticipants(state: CombatState): void {
+    this.currentState = this.checkOutcome(state);
+    if (this.state.status !== 'ongoing') this.turnState = { ...initialTurn, phase: 'completed' };
   }
 
   private applyAction(state: CombatState, action: SpinAction): SpinEffect {
@@ -294,11 +356,7 @@ export class CombatSystem {
       targetId = target.id;
     }
     if (xpGain || bldGain) {
-      next.player = createPlayer({
-        ...next.player,
-        xp: Math.min(Number.MAX_SAFE_INTEGER, next.player.xp + xpGain),
-        bld: Math.min(Number.MAX_SAFE_INTEGER, next.player.bld + bldGain),
-      });
+      next.player = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
     }
     return Object.freeze({
       ...action, hpChange, targetId,
@@ -325,11 +383,8 @@ export class CombatSystem {
       case 'BLD':
         return { bldGain: this.rules.bloodPerSymbol * multiplier };
       case 'ENEMY_ABILITY':
-      case 'ENV': {
-        const handler = action === 'ENV' ? this.environmentalEvent : this.enemyAbility;
-        const hp = handler?.(state, multiplier);
-        return hp ? { hp } : {};
-      }
+      case 'ENV':
+        return {};
     }
   }
 }

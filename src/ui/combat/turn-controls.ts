@@ -1,4 +1,5 @@
-import type { CombatStatus, EscapePenalty } from '../../combat/combat-system';
+import { effectIcon } from './effect-labels';
+import type { CombatState, EscapePenalty } from '../../combat/combat-system';
 import type { Modifier, TurnInfo } from '../../combat/turn';
 import { createButton } from '../button';
 import { lossText } from './feedback';
@@ -11,7 +12,7 @@ export interface TurnActions {
 }
 
 const modifiers = {
-  wager: { name: 'Wager', icon: '×2', description: 'Удвоить множители всех эффектов, включая атаки врага' },
+  wager: { name: 'Wager', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
   frenzy: { name: 'Frenzy', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 
@@ -51,11 +52,15 @@ export function createTurnControls(actions: TurnActions) {
   tray.className = 'modifier-tray';
   tray.setAttribute('role', 'group');
   tray.setAttribute('aria-label', 'Активные эффекты игрока');
+  const enemyTray = document.createElement('div');
+  enemyTray.className = 'modifier-tray modifier-tray--enemy';
+  enemyTray.setAttribute('role', 'group');
+  enemyTray.setAttribute('aria-label', 'Активные эффекты врага');
   const abilities = document.createElement('div');
   abilities.className = 'combat-abilities';
   const wager = createModifier('wager', actions);
   const frenzy = createModifier('frenzy', actions);
-  tray.append(wager.badge, frenzy.badge);
+  let displayed: CombatState['activeEffects'] | undefined;
   abilities.append(wager.button, frenzy.button);
 
   const spin = createButton({ label: 'SPIN', style: 'primary' });
@@ -67,14 +72,22 @@ export function createTurnControls(actions: TurnActions) {
   escape.append(escapeLabel, penalty);
 
   return {
-    tray, abilities, spin, escape,
-    render(turn: TurnInfo, status: CombatStatus, losses: EscapePenalty) {
+    tray, enemyTray, abilities, spin, escape,
+    render(turn: TurnInfo, { status, activeEffects }: CombatState, losses: EscapePenalty) {
+      if (displayed !== activeEffects) {
+        displayed = activeEffects;
+        tray.replaceChildren(wager.badge, frenzy.badge);
+        enemyTray.replaceChildren();
+        for (const effect of activeEffects) {
+          (effect.target === 'player' ? tray : enemyTray).append(effectIcon(effect));
+        }
+      }
       wager.render(turn);
       frenzy.render(turn);
       const isReroll = turn.phase === 'spinning' || turn.phase === 'awaiting'
         || (turn.phase === 'applying' && status !== 'escape');
       spin.onclick = isReroll ? actions.reroll : actions.spin;
-      spin.textContent = isReroll ? `REROLL · ${turn.reroll.cost} BLD` : 'SPIN';
+      spin.textContent = turn.phase === 'overTime' ? 'OVER-TIME' : isReroll ? `REROLL · ${turn.reroll.cost} BLD` : 'SPIN';
       spin.disabled = isReroll ? turn.reroll.status !== 'available' : !turn.canStart;
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);

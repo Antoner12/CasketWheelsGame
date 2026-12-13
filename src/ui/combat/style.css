@@ -49,15 +49,34 @@
 }
 
 .combat-stage {
+  container-type: inline-size;
   display: grid;
   gap: 7px;
 }
 
 .combat-health {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  padding-inline: 5px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px 6px;
+  padding-inline: 3px;
+}
+
+.effect-trays {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 4px;
+}
+
+@container (max-width: 339px) {
+  .combat-health:has(.effect-icon) .effect-trays {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .combat-health:has(.effect-icon) .combat-hp:last-child {
+    grid-column: 3;
+  }
 }
 
 .combat-hp {
@@ -70,10 +89,6 @@
 
 .combat-hp strong {
   font-size: 1.65rem;
-}
-
-.combat-hp:last-child {
-  justify-self: end;
 }
 
 .combat-hp--critical {
@@ -307,7 +322,32 @@
 
 .modifier-tray {
   display: flex;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-inline-size: 0;
+}
+
+.modifier-tray--enemy {
+  margin-inline-start: auto;
+  justify-content: end;
+}
+
+.modifier-tray:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+.effect-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-inline-size: 100%;
+  min-block-size: 25px;
+  padding: 1px 4px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  overflow-wrap: anywhere;
 }
 
 .modifier-icon {
@@ -446,6 +486,7 @@
 }
 
 .combat-log {
+  overflow-wrap: anywhere;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -453,8 +494,9 @@
   line-height: 1.3;
 }
 
-.combat-log span {
-  white-space: nowrap;
+
+.combat-log li + li {
+  margin-block-start: 2px;
 }
 
 .combat-log__active {
@@ -581,15 +623,37 @@
 .combat-notice {
   position: absolute;
   z-index: 2;
-  inset-inline: 8px;
-  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inset-block-start: 3px;
+  transform: translateX(-50%);
+  inline-size: max-content;
+  max-inline-size: calc(100% - 8px);
   margin: 0;
-  transform: translateY(-50%);
-  border: 1px solid var(--lcd-light);
-  padding: 8px;
+  padding: 4px 8px;
   background: var(--lcd-dark);
   color: var(--lcd-light);
+  font-size: clamp(0.75rem, 3.6vw, 0.875rem);
   font-weight: 700;
   text-align: center;
   pointer-events: none;
+}
+
+.combat-arena:has(.fighter--stunned) .combat-notice {
+  inset-block: auto 2px;
+}
+
+.combat-veil {
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 6%;
+  block-size: 48%;
+  background: linear-gradient(transparent, var(--lcd-medium-dark));
+  clip-path: polygon(0 100%, 0 42%, 13% 42%, 13% 22%, 22% 22%, 22% 51%,
+    42% 51%, 42% 15%, 54% 15%, 54% 37%, 66% 37%, 66% 60%, 81% 60%, 81% 20%,
+    92% 20%, 92% 40%, 100% 40%, 100% 100%);
+}
+
+.combat-veil--ability {
+  inset-inline: 8% 30%;
+  background: linear-gradient(transparent, var(--lcd-light) 68%, var(--lcd-medium-dark));
 }

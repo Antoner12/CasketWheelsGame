@@ -3,8 +3,10 @@ import type { CombatRole } from '../../combat/entity';
 import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
 import type { TurnActions } from './turn-controls';
-import { playAnimation, reducedMotion } from './animation';
-import { showEscapePenalty, showHpChange, showHpEffect, showReward } from './feedback';
+import type { EffectEvent } from '../../combat/over-time';
+import { describeApplication, describeTick } from './effect-labels';
+import type { SymbolFaces } from './reels';
+import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
 import { createCasket, createFighter } from './fighter';
 import { playStunCharge, recoverFromStun } from './stun';
 import { createReels, symbolFaces } from './reels';
@@ -42,32 +44,16 @@ function logText({ action, multiplier, xpGain, bldGain }: SpinEffect, compact: b
     const gain = xpGain || bldGain;
     return `${face.code} ×${multiplier}${gain ? ` (+${gain})` : ''}`;
   }
-  if (face.notice) return `${face.notice} ×${multiplier}.`;
   if (xpGain) return `Обдумать тактику ×${multiplier} · +${xpGain} XP.`;
   if (bldGain) return `Собрать кровь ×${multiplier} · +${bldGain} BLD.`;
   return `Выпал ${face.code} ×${multiplier}.`;
-}
-
-async function showNotice(host: HTMLElement, message: string, signal: AbortSignal) {
-  const notice = document.createElement('p');
-  notice.className = 'combat-notice';
-  notice.textContent = message;
-  host.append(notice);
-
-  const frames = reducedMotion()
-    ? [{ opacity: 1 }, { opacity: 1 }]
-    : [{ opacity: 1 }, { opacity: 1, offset: 0.9 }, { opacity: 0 }];
-  try {
-    await playAnimation(notice, frames, { duration: 2000 }, signal);
-  } finally {
-    notice.remove();
-  }
 }
 
 export function mountCombatView(
   host: HTMLElement,
   initial: CombatState,
   sprites: CombatSprites,
+  faces: SymbolFaces,
   actions: TurnActions,
   landscape?: string,
 ) {
@@ -105,7 +91,11 @@ export function mountCombatView(
   const opponent = createFighter(initial.opponent, sprites.opponent, 'opponent');
   const arena = screen.querySelector<HTMLElement>('.combat-arena')!;
   const controls = createTurnControls(actions);
-  screen.querySelector('.combat-health')!.append(player.hp, controls.tray, opponent.hp);
+  const health = screen.querySelector('.combat-health')!;
+  const trays = document.createElement('div');
+  trays.className = 'effect-trays';
+  trays.append(controls.tray, controls.enemyTray);
+  health.append(player.hp, trays, opponent.hp);
   if (landscape) {
     const background = document.createElement('img');
     background.className = 'combat-arena__landscape';
@@ -121,13 +111,13 @@ export function mountCombatView(
   const xp = screen.querySelector('[data-resource="xp"]')!;
   const bld = screen.querySelector('[data-resource="bld"]')!;
 
-  const reels = createReels();
+  const reels = createReels(faces);
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
   machine.append(reels.element, controls.abilities, controls.spin);
   screen.append(controls.escape);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
-  let recovery: AbortController | undefined;
+  let debugFeedback: AbortController | undefined;
   title.focus();
 
   function renderStats(state: CombatState) {
@@ -141,8 +131,9 @@ export function mountCombatView(
     const entry = document.createElement('li');
     const parts = result.effects.map((effect, index) => {
       const part = document.createElement('span');
-      part.textContent = logText(effect, result.effects.length > 1);
-      part.title = logText(effect, false);
+      const special = result.applications.find((frame) => frame.group === index);
+      part.textContent = special ? `${special.icon} ${special.name}` : logText(effect, result.effects.length > 1);
+      part.title = special?.name ?? logText(effect, false);
       if (index) entry.append(' · ');
       entry.append(part);
       return part;
@@ -150,7 +141,7 @@ export function mountCombatView(
     if (log.children.length === historyLength) log.firstElementChild?.remove();
     log.append(entry);
     emptyLog.hidden = true;
-    return parts;
+    return { entry, parts };
   }
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
@@ -158,9 +149,7 @@ export function mountCombatView(
       await playStunCharge(arena, casket, opponent, effect.state.stunSpinsRemaining, signal);
       return;
     }
-    const notice = symbolFaces[effect.action].notice;
     await Promise.all([
-      notice && showNotice(arena, notice, signal),
       showHpEffect(player, opponent, effect, signal),
       showReward(player, effect, signal),
     ]);
@@ -168,17 +157,21 @@ export function mountCombatView(
 
   return {
     render(state: CombatState, turn: TurnInfo, penalty: EscapePenalty) {
-      recovery?.abort();
-      controls.render(turn, state.status, penalty);
+      debugFeedback?.abort();
+      controls.render(turn, state, penalty);
       renderStats(state);
-      if (turn.phase === 'applying') return;
+      if (turn.phase === 'applying' || turn.phase === 'overTime') return;
       opponent.setStun(stunTurns(state));
       outcome.textContent = state.status === 'victory' ? 'Победа'
         : state.status === 'defeat' ? 'Поражение' : state.status === 'escape' ? 'Побег' : '';
     },
     showRecovery(role: CombatRole, restored: number) {
-      recovery = new AbortController();
-      void showHpChange(role === 'player' ? player : opponent, restored, recovery.signal);
+      debugFeedback = new AbortController();
+      void showHpChange(role === 'player' ? player : opponent, restored, debugFeedback.signal);
+    },
+    showEdits(events: readonly EffectEvent[]) {
+      debugFeedback = new AbortController();
+      void showChanges(player, opponent, events, debugFeedback.signal);
     },
     reset() {
       reels.clear();
@@ -199,20 +192,56 @@ export function mountCombatView(
       state: CombatState,
       signal: AbortSignal,
       onEffect: (snapshot: CombatState) => void,
+      beginOverTime: () => void,
     ) {
       const result = history[history.length - 1];
-      const entries = appendLog(result, history.length);
+      const { entry, parts } = appendLog(result, history.length);
+      const positions: number[] = [];
       let start = 0;
       for (const [index, effect] of result.effects.entries()) {
+        positions.push(start);
+        start += effect.reelCount;
+        if (result.applications.some((frame) => frame.group === index)) continue;
         onEffect(effect.state);
-        reels.highlight(start, effect.reelCount);
-        entries[index].classList.add('combat-log__active');
+        reels.highlight(positions[index], effect.reelCount);
+        parts[index].classList.add('combat-log__active');
         await showEffect(effect, signal);
         if (signal.aborted) return;
-        entries[index].classList.remove('combat-log__active');
-        start += effect.reelCount;
+        parts[index].classList.remove('combat-log__active');
+      }
+      for (const frame of result.applications) {
+        const { group, events, icon, message } = frame;
+        onEffect(frame.state);
+        reels.highlight(positions[group], result.effects[group].reelCount);
+        const description = describeApplication(events);
+        if (description) parts[group].append(` · ${description}`);
+        parts[group].classList.add('combat-log__active');
+        const style = result.effects[group].action === 'ENV' ? 'environment' : 'ability';
+        await Promise.all([
+          showNotice(arena, `${icon} ${message}`, style, signal),
+          showChanges(player, opponent, events, signal),
+        ]);
+        if (signal.aborted) return;
+        parts[group].classList.remove('combat-log__active');
       }
       reels.highlight(start, 0);
+      beginOverTime();
+      for (const frame of result.overTime) {
+        onEffect(frame.state);
+        const text = frame.events.map(describeTick).filter(Boolean).join(' · ');
+        if (!text) continue;
+        const item = document.createElement('span');
+        item.className = 'combat-log__active';
+        item.textContent = text;
+        item.title = frame.events[0].effect.name;
+        entry.append(' · ', item);
+        await Promise.all([
+          showNotice(arena, text, 'tick', signal),
+          showChanges(player, opponent, frame.events, signal),
+        ]);
+        if (signal.aborted) return;
+        item.classList.remove('combat-log__active');
+      }
       if (stunTurns(state) > 0) opponent.setStun(state.stunSpinsRemaining);
       else await recoverFromStun(opponent, signal);
     },
@@ -222,7 +251,7 @@ export function mountCombatView(
       await showEscapePenalty(player, opponent, penalty, signal);
     },
     remove() {
-      recovery?.abort();
+      debugFeedback?.abort();
       titleObserver.disconnect();
       screen.remove();
     },

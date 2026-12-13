@@ -122,15 +122,20 @@ test('finishes all Frenzy groups before deciding the outcome, including a double
   assert.equal(battle.activate('wager'), false);
 });
 
-test('only accepted groups call enemy and location handlers with updated snapshots and scaled multipliers', () => {
+test('only accepted groups create special effects, with Wager separate from combo strength', () => {
   const calls = [];
+  const source = { scaleWithCombo: true, name: 'Ability', icon: '*' };
   const battle = new CombatSystem(
     { id: 'p', name: 'P', str: 2, bld: 90 },
-    { id: 'o', name: 'O', atk: 1, maxHp: 10, secondaryAbility: (state, multiplier) => {
+    { id: 'o', name: 'O', atk: 1, maxHp: 10, secondaryAbility: { ...source, effects: (state, multiplier) => {
       calls.push(['ability', state.player.currentHp, multiplier]);
-      return { role: 'player', change: -1 };
-    } },
-    { onEnvironmental: (state, multiplier) => { calls.push(['env', state.player.currentHp, multiplier]); } },
+      return [{ ...source, id: 'hp', target: 'player', attribute: 'currentHp', value: -1,
+        frequency: 'once', duration: 1 }];
+    } } },
+    { onEnvironmental: { ...source, effects: (state, multiplier) => {
+      calls.push(['env', state.player.currentHp, multiplier]);
+      return [];
+    } } },
   );
   battle.activate('wager');
   battle.activate('frenzy');
@@ -140,7 +145,8 @@ test('only accepted groups call enemy and location handlers with updated snapsho
   assert.deepEqual(calls, []);
   stop(battle);
   battle.acceptSpin();
-  assert.deepEqual(calls, [['ability', 10, 6], ['env', 9, 2]]);
+  assert.deepEqual(calls, [['ability', 10, 3], ['env', 8, 1]]);
+  assert.deepEqual(battle.history[0].applications.map(({ group }) => group), [0, 0, 1, 1]);
   assert.equal(battle.history.length, 1);
 });
 

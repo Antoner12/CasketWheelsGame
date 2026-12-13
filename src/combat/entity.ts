@@ -61,6 +61,24 @@ export function withHp<Entity extends CombatEntity>(entity: Entity, hp: number):
   return Object.freeze({ ...entity, currentHp: Math.min(entity.maxHp, Math.max(0, hp)) });
 }
 
+export function statsFromStrength(str: number) {
+  return { atk: str, maxHp: str * HP_PER_STR };
+}
+
+function progression(xp: number, spentStatPoints: number) {
+  const earned = Math.floor(xp / XP_PER_LEVEL);
+  return { level: earned + 1, availableStatPoints: Math.max(0, earned - spentStatPoints) };
+}
+
+// Resource changes must not rebuild derived stats over active combat modifiers.
+export function withResources(player: PlayerEntity, xp: number, bld: number): PlayerEntity {
+  xp = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, xp));
+  bld = Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, bld));
+  validateStat('XP', xp);
+  validateStat('BLD', bld);
+  return Object.freeze({ ...player, xp, bld, ...progression(xp, player.spentStatPoints) });
+}
+
 export function createPlayer({
   id,
   name,
@@ -70,7 +88,7 @@ export function createPlayer({
   xp = 0,
   bld = 0,
   spentStatPoints = 0,
-  currentHp = str * HP_PER_STR,
+  currentHp = statsFromStrength(str).maxHp,
 }: PlayerEntityInit): PlayerEntity {
   validateStat('STR', str, 1, MAX_STRENGTH);
   validateStat('LCK', lck, Number.MIN_SAFE_INTEGER);
@@ -79,11 +97,9 @@ export function createPlayer({
   validateStat('BLD', bld);
   validateStat('Spent stat points', spentStatPoints);
 
-  const earnedPoints = Math.floor(xp / XP_PER_LEVEL);
   return withHp({
-    id, name, str, lck, atk: str, def, maxHp: str * HP_PER_STR, currentHp, xp, bld,
-    level: earnedPoints + 1,
-    availableStatPoints: Math.max(0, earnedPoints - spentStatPoints),
+    id, name, str, lck, def, ...statsFromStrength(str), currentHp, xp, bld,
+    ...progression(xp, spentStatPoints),
     spentStatPoints,
   }, currentHp);
 }

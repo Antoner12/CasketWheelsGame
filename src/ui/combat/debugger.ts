@@ -7,10 +7,12 @@ import type { SlotDistribution } from '../../combat/slots';
 import { symbolsByMode } from '../../combat/symbols';
 import type { SlotMode, SpinSymbols } from '../../combat/symbols';
 import { createButton } from '../button';
-import { symbolFaces } from './reels';
+import { createEffectEditor } from './effect-editor';
+import type { EffectActions } from './effect-editor';
+import type { SymbolFaces } from './reels';
 import './debugger.css';
 
-interface DebuggerActions {
+interface DebuggerActions extends EffectActions {
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
@@ -52,6 +54,7 @@ const phaseNames: Record<TurnPhase, string> = {
   spinning: 'Вращение барабанов',
   awaiting: 'Ожидание принятия',
   applying: 'Применение эффектов',
+  overTime: 'Over-Time · длительные эффекты',
   completed: 'Ход завершён',
 };
 const multipliers = [1, 2, 3] as const;
@@ -62,17 +65,22 @@ function createStatEditor<Key extends string>(
   fields: readonly StatField<Key>[],
   onEdit: (key: Key, value: number) => void,
 ) {
+  type Stats = Readonly<Record<Key | 'atk' | 'maxHp', number>>;
   const element = document.createElement('fieldset');
   element.className = 'debugger-stats';
   const legend = document.createElement('legend');
   legend.textContent = title;
   const grid = document.createElement('div');
   grid.className = 'debugger-stats__fields';
+  grid.innerHTML = '<div class="debugger-stats__head"><span>Параметр</span><span>База</span><span>В бою</span></div>';
   element.append(legend, grid);
 
   const controls = fields.map((field) => {
     const label = document.createElement('label');
-    label.textContent = field.label;
+    const caption = document.createElement('span');
+    caption.textContent = field.label;
+    const effective = document.createElement('strong');
+    effective.dataset.stat = field.key;
 
     const input = document.createElement('input');
     input.type = 'number';
@@ -95,11 +103,17 @@ function createStatEditor<Key extends string>(
       input.title = label.title;
     }
 
-    label.append(input);
+    label.append(caption, input, effective);
     grid.append(label);
     return {
-      render(stats: Readonly<Record<Key | 'atk' | 'maxHp', number>>, busy: boolean) {
-        currentValue = String(stats[field.key]);
+      render(stats: Stats, base: Partial<Stats>, busy: boolean) {
+        const actual = stats[field.key];
+        const initial = base[field.key];
+        currentValue = String(initial ?? actual);
+        label.classList.toggle('debugger-stats__resource', initial === undefined);
+        effective.hidden = initial === undefined;
+        effective.textContent = String(actual);
+        effective.classList.toggle('stat-modified', actual !== initial);
         if (input.value !== currentValue) input.value = currentValue;
         input.disabled = busy && field.editable;
       },
@@ -108,13 +122,13 @@ function createStatEditor<Key extends string>(
 
   return {
     element,
-    render(stats: Readonly<Record<Key | 'atk' | 'maxHp', number>>, busy: boolean) {
-      controls.forEach((control) => control.render(stats, busy));
+    render(stats: Stats, base: Partial<Stats>, busy: boolean) {
+      controls.forEach((control) => control.render(stats, base, busy));
     },
   };
 }
 
-function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force']) {
+function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force'], symbolFaces: SymbolFaces) {
   const element = document.createElement('fieldset');
   element.className = 'debugger-forces';
   const legend = document.createElement('legend');
@@ -148,7 +162,7 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force']) {
   };
 }
 
-function createCustomSpin(onForce: DebuggerActions['force']) {
+function createCustomSpin(onForce: DebuggerActions['force'], symbolFaces: SymbolFaces) {
   const element = document.createElement('fieldset');
   element.className = 'debugger-custom';
   const legend = document.createElement('legend');
@@ -212,7 +226,9 @@ function createBattleControls(actions: DebuggerActions) {
   };
 }
 
-export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, actions: DebuggerActions) {
+export function mountCombatDebugger(
+  workspace: HTMLElement, state: CombatState, symbolFaces: SymbolFaces, actions: DebuggerActions,
+) {
   const element = document.createElement('aside');
   element.className = 'combat-debugger';
   element.setAttribute('aria-labelledby', 'combat-debugger-title');
@@ -262,13 +278,15 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
   playerStats.element.append(progression);
   element.querySelector('.debugger-stats-group')!.append(playerStats.element, opponentStats.element);
 
-  const custom = createCustomSpin(actions.force);
-  const normalForces = createForceGroup('normal', actions.force);
-  const stunForces = createForceGroup('stun', actions.force);
+  const custom = createCustomSpin(actions.force, symbolFaces);
+  const normalForces = createForceGroup('normal', actions.force, symbolFaces);
+  const stunForces = createForceGroup('stun', actions.force, symbolFaces);
   const forces = element.querySelector('.debugger-forces-group')!;
   forces.before(custom.element);
   forces.append(normalForces.element, stunForces.element);
 
+  const editor = createEffectEditor(actions);
+  element.querySelector('[aria-labelledby="debugger-monitor-title"]')!.before(editor.element);
   const controls = createBattleControls(actions);
   element.querySelector('.debugger-battle-controls')!.append(controls.element);
 
@@ -295,8 +313,9 @@ export function mountCombatDebugger(workspace: HTMLElement, state: CombatState, 
       frenzy.textContent = turn.frenzy.status === 'active' ? 'Вкл' : 'Выкл';
       rerolls.textContent = String(turn.rerollCount);
       cost.textContent = `${turn.reroll.cost} BLD`;
-      playerStats.render(state.player, busy);
-      opponentStats.render(state.opponent, busy);
+      playerStats.render(state.player, state.baseStats.player, busy);
+      opponentStats.render(state.opponent, state.baseStats.opponent, busy);
+      editor.render(state, turn.canStart);
       progression.textContent = `Уровень ${state.player.level} · свободных очков: ${state.player.availableStatPoints}`;
       playerLuck.textContent = String(state.player.lck);
       enemyLuck.textContent = String(state.opponent.lck);

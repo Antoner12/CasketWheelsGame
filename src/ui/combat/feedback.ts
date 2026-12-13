@@ -1,3 +1,5 @@
+import type { EffectEvent } from '../../combat/over-time';
+import { signed } from './effect-labels';
 import type { EscapePenalty, SpinEffect } from '../../combat/combat-system';
 import { playAnimation, reducedMotion } from './animation';
 import type { Fighter } from './fighter';
@@ -27,12 +29,13 @@ async function showFloat(fighter: Fighter, text: string, style: FloatStyle, sign
   }
 }
 
-export async function showReward(player: Fighter, result: SpinEffect, signal: AbortSignal) {
+export async function showReward(player: Fighter, result: Pick<SpinEffect, 'xpGain' | 'bldGain'>, signal: AbortSignal) {
   if (!result.xpGain && !result.bldGain) return;
 
-  const label = result.xpGain ? `+${result.xpGain} XP` : `+${result.bldGain} BLD`;
-  const animations = [showFloat(player, label, 'reward', signal)];
-  if (!reducedMotion()) {
+  const value = result.xpGain || result.bldGain;
+  const label = `${signed(value)} ${result.xpGain ? 'XP' : 'BLD'}`;
+  const animations = [showFloat(player, label, value > 0 ? 'reward' : 'blood-loss', signal)];
+  if (value > 0 && !reducedMotion()) {
     animations.push(playAnimation(player.avatar, [
       { transform: 'translateY(0)' },
       { transform: 'translateY(-10px)', offset: 0.43 },
@@ -66,7 +69,7 @@ function react(target: Fighter, heals: boolean, signal: AbortSignal) {
 
 export async function showHpChange(target: Fighter, change: number, signal: AbortSignal) {
   const heals = change > 0;
-  const number = change === 0 ? '0' : `${heals ? '+' : '−'}${Math.abs(change)}`;
+  const number = signed(change);
   await Promise.all([
     showFloat(target, number, heals ? 'heal' : 'damage', signal),
     !reducedMotion() && react(target, heals, signal),
@@ -95,4 +98,56 @@ export async function showEscapePenalty(player: Fighter, opponent: Fighter, pena
     !reducedMotion() && lunge(opponent, -15, signal),
     !reducedMotion() && react(player, false, signal),
   ]);
+}
+
+export async function showChanges(
+  player: Fighter, opponent: Fighter, events: readonly EffectEvent[], signal: AbortSignal,
+) {
+  await Promise.all(events.map(({ kind, effect, change, hpChange }) => {
+    const target = effect.target === 'player' ? player : opponent;
+    const hit = effect.attribute === 'currentHp' && effect.value < 0 &&
+      (kind === 'tick' || (kind === 'apply' && effect.frequency === 'once'));
+    if (hpChange || hit) return showHpChange(target, hpChange, signal);
+    if (effect.attribute === 'xp' || effect.attribute === 'bld') {
+      return showReward(target, {
+        xpGain: effect.attribute === 'xp' ? change : 0,
+        bldGain: effect.attribute === 'bld' ? change : 0,
+      }, signal);
+    }
+  }));
+}
+
+export async function showNotice(
+  arena: HTMLElement, message: string, style: 'environment' | 'ability' | 'tick', signal: AbortSignal,
+) {
+  const notice = document.createElement('p');
+  notice.className = 'combat-notice';
+  notice.textContent = message;
+  const veil = document.createElement('div');
+  veil.className = `combat-veil combat-veil--${style}`;
+  arena.append(notice);
+
+  const duration = style === 'environment' ? 2000 : style === 'ability' ? 1250 : 650;
+  const frames = reducedMotion()
+    ? [{ opacity: 1 }, { opacity: 1 }]
+    : [{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }];
+  const animations = [playAnimation(notice, frames, { duration }, signal)];
+  if (style !== 'tick' && !reducedMotion()) {
+    arena.append(veil);
+    animations.push(playAnimation(veil, [
+      { opacity: 0, transform: 'translateY(12%)' },
+      { opacity: 0.7, transform: 'translateY(0)', offset: 0.3 },
+      { opacity: 0, transform: 'translateY(-25%)' },
+    ], { duration: 950, easing: 'ease-out' }, signal));
+    if (style === 'environment') {
+      const shake = [0, -3, 3, -2, 2, -1, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+      animations.push(playAnimation(arena, shake, { duration: 310 }, signal));
+    }
+  }
+  try {
+    await Promise.all(animations);
+  } finally {
+    notice.remove();
+    veil.remove();
+  }
 }

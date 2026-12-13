@@ -7,6 +7,7 @@ import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
 import { sceneKeys } from '../config';
 import { wait } from '../ui/combat/animation';
+import { encounterFaces } from '../ui/combat/reels';
 import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
 import type { CombatSprites } from '../ui/combat/view';
@@ -45,7 +46,8 @@ export class CombatScene extends Phaser.Scene {
     if (!host) throw new Error('Missing combat host');
 
     const { sprites, landscape, debug } = this.encounter;
-    this.view = mountCombatView(host, this.combat.state, sprites, {
+    const faces = encounterFaces(this.encounter.participants.opponent.secondaryAbility, this.encounter.location?.onEnvironmental);
+    this.view = mountCombatView(host, this.combat.state, sprites, faces, {
       spin: () => { void this.roll('spin'); },
       reroll: () => { void this.roll('reroll'); },
       activate: (modifier) => {
@@ -58,7 +60,7 @@ export class CombatScene extends Phaser.Scene {
       const workspace = host.closest<HTMLElement>('.game-workspace');
       if (!workspace) throw new Error('Missing game workspace');
 
-      this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, {
+      this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, faces, {
         playerHealLabel: debug.playerHealLabel,
         exit: () => {
           this.cancelPlayback();
@@ -77,6 +79,16 @@ export class CombatScene extends Phaser.Scene {
         editOpponent: (key, value) => {
           this.combat.updateOpponent({ [key]: value });
           this.renderCombat();
+        },
+        applyEffect: (definition) => {
+          const events = this.combat.applyEffect(definition);
+          this.renderCombat();
+          if (events) this.view.showEdits(events);
+        },
+        removeEffect: (id, role) => {
+          const events = this.combat.removeEffect(id, role);
+          this.renderCombat();
+          if (events) this.view.showEdits(events);
         },
         force: (symbols) => { void this.roll('spin', symbols); },
       });
@@ -134,7 +146,11 @@ export class CombatScene extends Phaser.Scene {
     await wait(this.combat.turn.rerollWindowMs, signal);
     if (signal.aborted) return;
     if (!this.combat.acceptSpin()) return;
-    await this.view.showEffects(this.combat.history, this.combat.state, signal, (snapshot) => this.renderCombat(snapshot));
+    await this.view.showEffects(
+      this.combat.history, this.combat.state, signal,
+      (snapshot) => this.renderCombat(snapshot),
+      () => this.combat.beginOverTime(),
+    );
     await this.finishTurn(signal);
   }
 

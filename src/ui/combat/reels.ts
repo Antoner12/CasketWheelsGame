@@ -1,3 +1,4 @@
+import type { SpecialAction } from '../../combat/combat-system';
 import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
 import { playAnimation, reducedMotion, wait } from './animation';
 
@@ -5,7 +6,6 @@ interface SymbolFace {
   readonly glyph: string;
   readonly label: string;
   readonly code: string;
-  readonly notice?: string;
 }
 
 export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
@@ -13,41 +13,52 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
   STUN: { glyph: '⚰️', label: 'Player Secondary Ability (Stun)', code: 'STUN' },
   DMG: { glyph: '💀', label: 'Enemy Attack', code: 'DMG' },
   ENEMY_ABILITY: {
-    glyph: '✦💀', label: 'Enemy Secondary Ability', code: 'E-ABI', notice: 'Враг применяет способность',
+    glyph: '✦💀', label: 'Enemy Secondary Ability', code: 'E-ABI',
   },
-  ENV: { glyph: '🌐', label: 'Environmental', code: 'ENV', notice: 'Событие локации' },
+  ENV: { glyph: '🌐', label: 'Environmental', code: 'ENV' },
   XP: { glyph: '🤔', label: 'Обдумать тактику', code: 'XP' },
   BLD: { glyph: '🩸', label: 'Собрать кровь', code: 'BLD' },
   POWER_ATK: { glyph: '⚔️', label: 'Усиленная атака', code: 'ATK+' },
 };
 
-function createFace(symbol?: SlotSymbol): HTMLSpanElement {
+export type SymbolFaces = typeof symbolFaces;
+
+export function encounterFaces(enemy?: SpecialAction, location?: SpecialAction): SymbolFaces {
+  const withIcon = (face: SymbolFace, source?: SpecialAction) => source ? { ...face, glyph: source.icon } : face;
+  return {
+    ...symbolFaces,
+    ENEMY_ABILITY: withIcon(symbolFaces.ENEMY_ABILITY, enemy),
+    ENV: withIcon(symbolFaces.ENV, location),
+  };
+}
+
+function createFace(faces: SymbolFaces, symbol?: SlotSymbol): HTMLSpanElement {
   const face = document.createElement('span');
   face.className = 'reel-face';
 
   const glyph = document.createElement('span');
   glyph.className = 'reel-face__glyph';
-  glyph.textContent = symbol ? symbolFaces[symbol].glyph : '—';
+  glyph.textContent = symbol ? faces[symbol].glyph : '—';
   face.append(glyph);
 
   if (symbol) {
     const code = document.createElement('span');
     code.className = 'reel-face__code';
-    code.textContent = symbolFaces[symbol].code;
+    code.textContent = faces[symbol].code;
     face.append(code);
   }
 
   return face;
 }
 
-function createReel(index: number) {
+function createReel(index: number, faces: SymbolFaces) {
   const element = document.createElement('li');
   element.className = 'reel';
 
   function show(symbol?: SlotSymbol) {
-    element.replaceChildren(createFace(symbol));
+    element.replaceChildren(createFace(faces, symbol));
     element.setAttribute('aria-label', symbol
-      ? `Барабан ${index + 1}: ${symbolFaces[symbol].label}`
+      ? `Барабан ${index + 1}: ${faces[symbol].label}`
       : `Барабан ${index + 1}: пусто`);
   }
 
@@ -66,13 +77,13 @@ function createReel(index: number) {
 
       const duration = 720 + index * 520;
       if (reducedMotion()) {
-        element.replaceChildren(createFace());
+        element.replaceChildren(createFace(faces));
         await wait(duration, signal);
       } else {
         const tape = document.createElement('span');
         tape.className = 'reel__tape';
         const sequence = [...cycle, ...cycle, ...cycle.slice(0, index * 2), symbol];
-        tape.append(...sequence.map(createFace));
+        tape.append(...sequence.map((item) => createFace(faces, item)));
         element.replaceChildren(tape);
 
         await playAnimation(tape, [
@@ -86,12 +97,12 @@ function createReel(index: number) {
   };
 }
 
-export function createReels() {
+export function createReels(faces: SymbolFaces) {
   const element = document.createElement('ol');
   element.className = 'combat-reels';
   element.setAttribute('aria-label', 'Барабаны');
 
-  const reels = [createReel(0), createReel(1), createReel(2)];
+  const reels = [0, 1, 2].map((i) => createReel(i, faces));
   element.append(...reels.map((reel) => reel.element));
 
   return {

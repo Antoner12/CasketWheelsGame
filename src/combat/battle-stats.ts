@@ -1,0 +1,117 @@
+import { createOpponent, createPlayer, MAX_STRENGTH, statsFromStrength, withHp, withResources } from './entity.ts';
+import type { CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
+
+const common = ['lck', 'atk', 'def', 'currentHp', 'maxHp'] as const;
+const playerOnly = ['str', 'xp', 'bld'] as const;
+export type Attribute = typeof common[number] | typeof playerOnly[number];
+export type EffectTarget = CombatRole | 'both';
+type Stat = Exclude<Attribute, 'currentHp' | 'xp' | 'bld'>;
+type Bonuses = Partial<Record<Stat, number>>;
+
+export function attributesFor(target: EffectTarget): readonly Attribute[] {
+  return target === 'player' ? [...playerOnly, ...common] : common;
+}
+
+function baseStats(player: PlayerEntity, opponent: OpponentEntity) {
+  function shared({ lck, def, atk, maxHp }: OpponentEntity | PlayerEntity) {
+    return { lck, def, atk, maxHp };
+  }
+  return Object.freeze({
+    player: Object.freeze({ ...shared(player), str: player.str }),
+    opponent: Object.freeze(shared(opponent)),
+  });
+}
+
+export interface BattleStats {
+  readonly player: PlayerEntity;
+  readonly opponent: OpponentEntity;
+  readonly baseStats: ReturnType<typeof baseStats>;
+  readonly bonuses: Readonly<Record<CombatRole, Readonly<Bonuses>>>;
+}
+
+const emptyBonuses = Object.freeze({ player: Object.freeze({}), opponent: Object.freeze({}) });
+
+export function initialStats(player: PlayerEntity, opponent: OpponentEntity): BattleStats {
+  return Object.freeze({ player, opponent, baseStats: baseStats(player, opponent), bonuses: emptyBonuses });
+}
+
+export function damageAfterDefense(damage: number, def: number, ignoreDef = false) {
+  return ignoreDef ? damage : Math.max(1, damage - def);
+}
+
+function clamp(n: number, min: number, max = Number.MAX_SAFE_INTEGER) {
+  return Math.min(max, Math.max(min, n));
+}
+
+// Always derive from the base plus independent combat bonuses. A cap must not
+// erase another effect's contribution when modifiers are removed out of order.
+function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses']): S {
+  const { player, opponent } = state.baseStats;
+  const str = clamp(player.str + (bonuses.player.str ?? 0), 1, MAX_STRENGTH);
+  function shared(role: CombatRole, atk: number, maxHp: number) {
+    const base = state.baseStats[role];
+    const delta = bonuses[role];
+    return {
+      lck: clamp(base.lck + (delta.lck ?? 0), Number.MIN_SAFE_INTEGER),
+      def: clamp(base.def + (delta.def ?? 0), Number.MIN_SAFE_INTEGER),
+      atk: clamp(atk + (delta.atk ?? 0), 0),
+      maxHp: clamp(maxHp + (delta.maxHp ?? 0), 1),
+    };
+  }
+  const { atk, maxHp } = statsFromStrength(str);
+  const hero = { ...state.player, str, ...shared('player', atk, maxHp) };
+  const enemy = { ...state.opponent, ...shared('opponent', opponent.atk, opponent.maxHp) };
+  return Object.freeze({
+    ...state, bonuses,
+    player: withHp(hero, hero.currentHp),
+    opponent: withHp(enemy, enemy.currentHp),
+  });
+}
+
+export function clearBonuses<S extends BattleStats>(state: S): S {
+  return project(state, emptyBonuses);
+}
+
+export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o: OpponentStatEdit): S {
+  const player = createPlayer({ ...state.player, ...state.baseStats.player, ...p });
+  const opponent = createOpponent({ ...state.opponent, ...state.baseStats.opponent, ...o });
+  // HP can exceed the unmodified maximum. Clamp it only after projecting bonuses.
+  return project({
+    ...state, baseStats: baseStats(player, opponent),
+    player: { ...player, currentHp: p.currentHp ?? state.player.currentHp },
+    opponent: { ...opponent, currentHp: o.currentHp ?? state.opponent.currentHp },
+  }, state.bonuses);
+}
+
+export function changeAttribute<S extends BattleStats>(
+  state: S, role: CombatRole, attribute: Attribute, value: number, ignoreDef: boolean, reverting = false,
+): { state: S; change: number; contribution?: number } {
+  const entity = state[role];
+  if (attribute === 'currentHp') {
+    const delta = value < 0 && !reverting ? -damageAfterDefense(-value, entity.def, ignoreDef) : value;
+    const updated = withHp(entity, entity.currentHp + delta);
+    return {
+      state: Object.freeze({ ...state, [role]: updated }),
+      change: updated.currentHp - entity.currentHp,
+    };
+  }
+  if (attribute === 'xp' || attribute === 'bld') {
+    const { xp, bld } = state.player;
+    const player = withResources(state.player, attribute === 'xp' ? xp + value : xp,
+      attribute === 'bld' ? bld + value : bld);
+    return { state: Object.freeze({ ...state, player }), change: player[attribute] - state.player[attribute] };
+  }
+
+  const before = attribute === 'str' ? state.player.str : entity[attribute];
+  const min = attribute === 'str' || attribute === 'maxHp' ? 1
+    : attribute === 'lck' || attribute === 'def' ? Number.MIN_SAFE_INTEGER : 0;
+  const max = attribute === 'str' ? MAX_STRENGTH : Number.MAX_SAFE_INTEGER;
+  const delta = reverting ? value : clamp(before + value, min, max) - before;
+  const previous = state.bonuses[role];
+  const updated = Object.freeze({ ...previous, [attribute]: (previous[attribute] ?? 0) + delta });
+  const next = project(state, Object.freeze({ ...state.bonuses, [role]: updated }));
+  const after = attribute === 'str' ? next.player.str : next[role][attribute];
+  // Another effect may have pushed the raw total below a floor. A hidden
+  // contribution must still be removed when its owner expires.
+  return { state: next, change: after - before, contribution: delta };
+}

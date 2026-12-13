@@ -14,7 +14,7 @@ export const defaultTurnRules = Object.freeze({
 export type TurnRules = { readonly [K in keyof typeof defaultTurnRules]: number };
 export type Modifier = 'wager' | 'frenzy';
 export type Modifiers = Readonly<Record<Modifier, boolean>>;
-export type TurnPhase = 'preparation' | 'spinning' | 'awaiting' | 'applying' | 'completed';
+export type TurnPhase = 'preparation' | 'spinning' | 'awaiting' | 'applying' | 'overTime' | 'completed';
 export type AbilityStatus = 'available' | 'active' | 'unaffordable' | 'locked';
 
 export interface TurnState extends Modifiers {
