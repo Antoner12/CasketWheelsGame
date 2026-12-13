@@ -1,6 +1,7 @@
 import { CombatSystem } from '../combat/combat-system.ts';
-import type { CombatLocation, CombatOpponentInit } from '../combat/combat-system.ts';
+import type { CombatOpponentInit } from '../combat/combat-system.ts';
 import type { PlayerEntityInit } from '../combat/entity.ts';
+import { cemetery } from './locations/cemetery.ts';
 import { dummyEnemy } from './enemies/dummy.ts';
 
 export const testCombatants = {
@@ -8,7 +9,7 @@ export const testCombatants = {
   opponent: dummyEnemy.stats,
 } as const satisfies { player: PlayerEntityInit; opponent: CombatOpponentInit };
 
-export const testLocation = { environmentalWeight: 50 } as const satisfies CombatLocation;
+export const testLocation = cemetery;
 
 export function createTestBattle(): CombatSystem {
   return new CombatSystem(testCombatants.player, testCombatants.opponent, testLocation);

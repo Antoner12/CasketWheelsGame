@@ -33,6 +33,12 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       id: 'entity-1', name: 'Дамми Враг', instrumentalName: 'Дамми Врагом',
       maxHp: 10, currentHp: 10, atk: 2, lck: 0, def: 0,
     },
+    activeEffects: [],
+    bonuses: { player: {}, opponent: {} },
+    baseStats: {
+      player: { str: 2, lck: 0, atk: 2, def: 0, maxHp: 10 },
+      opponent: { lck: 0, atk: 2, def: 0, maxHp: 10 },
+    },
     stunSpinsRemaining: 0,
     status: 'ongoing',
   });
@@ -205,41 +211,44 @@ test('uses Stun multipliers for XP, BLD and boosted ATK', () => {
   assert.equal(battle.slotMode, 'normal');
 });
 
-test('test-enemy and location placeholders add history entries without changing either participant', () => {
-  const battle = createTestBattle();
+test('encounters without special sources keep inert symbols in the spin history', () => {
+  const battle = new CombatSystem(
+    { id: 'p', name: 'Player', str: 2 },
+    { id: 'o', name: 'Enemy', atk: 2, maxHp: 10 },
+  );
   const original = battle.state;
   const enemy = forced(battle, 'ENEMY_ABILITY', 2);
   const environment = forced(battle, 'ENV', 3);
   assert.deepEqual(battle.state, original);
-  assert.equal(enemy.effects[0].hpChange, 0);
-  assert.equal(environment.effects[0].hpChange, 0);
   assert.deepEqual(battle.history, [enemy, environment]);
   assert.deepEqual(battle.history.map(({ effects: [{ action, multiplier }] }) => [action, multiplier]), [
     ['ENEMY_ABILITY', 2], ['ENV', 3],
   ]);
 });
 
-test('enemy and location handlers receive the unchanged multiplier and can interpret it independently', () => {
+test('enemy and location sources can interpret a combo independently', () => {
   const calls = [];
+  const source = { name: 'Custom', icon: '*', scaleWithCombo: true };
+  const hp = { ...source, id: 'health', target: 'player', attribute: 'currentHp', frequency: 'once', duration: 1 };
   const battle = new CombatSystem(
     { id: 'p', name: 'Player', str: 2 },
     {
       id: 'o', name: 'Enemy', atk: 2, maxHp: 10,
-      secondaryAbility: (state, multiplier) => {
+      secondaryAbility: { ...source, effects: (state, multiplier) => {
         calls.push(['enemy', state.player.id, multiplier]);
-        return { role: 'player', change: -1 };
-      },
+        return [{ ...hp, value: -1 }];
+      } },
     },
     {
-      onEnvironmental: (state, multiplier) => {
+      onEnvironmental: { ...source, effects: (state, multiplier) => {
         calls.push(['env', state.opponent.id, multiplier]);
-        return { role: 'player', change: multiplier * 2 };
-      },
+        return [{ ...hp, value: multiplier * 2 }];
+      } },
     },
   );
 
-  assert.equal(forced(battle, 'ENEMY_ABILITY', 2).effects[0].hpChange, -1);
-  assert.equal(forced(battle, 'ENV', 3).effects[0].hpChange, 1);
+  assert.equal(forced(battle, 'ENEMY_ABILITY', 2).applications[0].events[0].hpChange, -1);
+  assert.equal(forced(battle, 'ENV', 3).applications[0].events[0].hpChange, 1);
   assert.equal(battle.state.player.currentHp, 10);
   assert.deepEqual(calls, [['enemy', 'p', 2], ['env', 'o', 3]]);
 });
@@ -287,10 +296,10 @@ test('restores either participant independently and limits history to three snap
   assert.ok(Object.isFrozen(attack.symbols));
   assert.deepEqual(battle.history, [damage, attack, event]);
 
-  assert.equal(battle.restoreHealth('opponent'), 4);
+  assert.equal(battle.restoreHealth('opponent'), 7);
   assert.equal(battle.state.opponent.currentHp, 10);
-  assert.equal(battle.state.player.currentHp, 6);
-  assert.equal(battle.restoreHealth('player'), 4);
+  assert.equal(battle.state.player.currentHp, 1);
+  assert.equal(battle.restoreHealth('player'), 9);
   assert.equal(battle.restoreHealth('player'), 0);
   assert.equal(battle.state.player.currentHp, 10);
   assert.deepEqual(battle.history, [damage, attack, event]);
@@ -321,10 +330,11 @@ test('restart with current stats refills HP and clears battle effects and histor
   battle.updatePlayer({ currentHp: 0 });
   assert.equal(battle.state.status, 'defeat');
   assert.equal(battle.state.stunSpinsRemaining, 2);
-  const { player, opponent } = battle.state;
+  const { player, opponent, baseStats } = battle.state;
 
   battle.restart({ keepStats: true });
   assert.deepEqual(battle.state, {
+    baseStats, activeEffects: [], bonuses: { player: {}, opponent: {} },
     player: { ...player, currentHp: 15 },
     opponent: { ...opponent, currentHp: 17 },
     stunSpinsRemaining: 0,
