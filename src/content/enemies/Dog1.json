@@ -1,0 +1,12 @@
+{
+  "ID": "Dog1",
+  "Name": "Безумная собака",
+  "Max_HP": 10,
+  "ATK": 2,
+  "DEF": 0,
+  "LCK": 1,
+  "Sprite": "Dog1.png",
+  "Ability": "ScBa",
+  "Tvor_Name": "Собакой",
+  "Flavor_Text": "И лает, и кусает"
+}

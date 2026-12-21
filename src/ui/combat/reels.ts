@@ -1,4 +1,4 @@
-import type { SpecialAction } from '../../combat/combat-system';
+import type { SpecialAction, StunAction } from '../../combat/combat-system';
 import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
 import { playAnimation, reducedMotion, wait } from './animation';
 
@@ -10,7 +10,7 @@ interface SymbolFace {
 
 export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
   ATK: { glyph: '⚔️', label: 'Player Attack', code: 'ATK' },
-  STUN: { glyph: '⚰️', label: 'Player Secondary Ability (Stun)', code: 'STUN' },
+  CASKET: { glyph: '⚰️', label: 'Применить гроб', code: 'CASKET' },
   DMG: { glyph: '💀', label: 'Enemy Attack', code: 'DMG' },
   ENEMY_ABILITY: {
     glyph: '✦💀', label: 'Enemy Secondary Ability', code: 'E-ABI',
@@ -23,10 +23,11 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
 
 export type SymbolFaces = typeof symbolFaces;
 
-export function encounterFaces(enemy?: SpecialAction, location?: SpecialAction): SymbolFaces {
-  const withIcon = (face: SymbolFace, source?: SpecialAction) => source ? { ...face, glyph: source.icon } : face;
+export function encounterFaces(casket?: StunAction | SpecialAction, enemy?: SpecialAction, location?: SpecialAction): SymbolFaces {
+  const withIcon = (face: SymbolFace, source?: SpecialAction | StunAction) => source ? { ...face, glyph: source.icon } : face;
   return {
     ...symbolFaces,
+    CASKET: withIcon(symbolFaces.CASKET, casket),
     ENEMY_ABILITY: withIcon(symbolFaces.ENEMY_ABILITY, enemy),
     ENV: withIcon(symbolFaces.ENV, location),
   };

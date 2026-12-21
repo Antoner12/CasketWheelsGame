@@ -6,6 +6,7 @@ export const gameTitle = {
 export const sceneKeys = {
   mainMenu: 'MainMenuScene',
   debugMenu: 'DebugMenuScene',
+  setup: 'BattleSetupScene',
   combat: 'CombatScene',
 };
 

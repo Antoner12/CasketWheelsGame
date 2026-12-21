@@ -1,0 +1,22 @@
+{
+  "ID": "ScBa",
+  "Name": "Устрашающий лай",
+  "Type": "SMP",
+  "Icon": "🐕",
+  "Effects": [
+    {
+      "Name": "Устрашающий лай",
+      "Target": "self",
+      "Parameter": "DEF",
+      "Value": 1,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": true,
+      "Ignore_DEF": false,
+      "Combo_Stacking": true,
+      "Restacking": "Duration+Magnitude"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "ID": "GraveyardDebug",
+  "Name": "Кладбище_Дебаг",
+  "Sprite": "GraveyardDebug.png",
+  "Ability": "Zombies",
+  "Environmental_Weight": 50,
+  "Music": "Debug_Theme"
+}

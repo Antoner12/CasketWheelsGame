@@ -1,0 +1,36 @@
+{
+  "ID": "LifeStrike",
+  "Name": "Живительный удар",
+  "Type": "SMP",
+  "Icon": "💚",
+  "Effects": [
+    {
+      "Name": "Живительный удар",
+      "Target": "opponent",
+      "Parameter": "HP",
+      "Value": -3,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": true,
+      "Combo_Stacking": false,
+      "Restacking": "Duration"
+    },
+    {
+      "Name": "Живительная сила",
+      "Target": "self",
+      "Parameter": "HP",
+      "Value": 3,
+      "Frequency": "everyUnit",
+      "Stacks": 2,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": false,
+      "Combo_Stacking": false,
+      "Restacking": "Duration"
+    }
+  ]
+}

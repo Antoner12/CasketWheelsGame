@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { debugEffect } from '../src/ui/combat/debug-effect.ts';
 import { CombatSystem } from '../src/combat/combat-system.ts';
-import { normalizeEffect } from '../src/combat/over-time.ts';
-import { createTestBattle, testCombatants } from '../src/encounters/test-battle.ts';
+import { magnitude, normalizeEffect, resolveTarget } from '../src/combat/over-time.ts';
+import { createTestBattle, testCombatants } from './library.mjs';
 
 function effect(attribute, value, options = {}) {
   return {
-    id: 'test.' + attribute, name: 'Test', icon: '*', target: 'player', attribute, value,
-    frequency: 'once', duration: 3, ...options,
+    id: 'test.' + attribute, name: 'Test', target: 'player', attribute, value,
+    frequency: 'once', stacks: 3, unit: 'turn', comboStacking: true, restacking: 'Duration', ...options,
   };
 }
 
@@ -25,36 +26,36 @@ function play(battle, action = 'ENV') {
 
 function plain() {
   return new CombatSystem(
-    { id: 'p', name: 'P', str: 4, bld: 50 },
+    { id: 'p', name: 'P', str: 4, bld: 50, casketAbility: testCombatants.player.casketAbility },
     { id: 'o', name: 'O', maxHp: 40, atk: 2 },
   );
 }
 
 const active = (battle) => battle.state.activeEffects;
 const hp = (battle) => [battle.state.player.currentHp, battle.state.opponent.currentHp];
-const tick = { frequency: 'everyTurn' };
+const tick = { frequency: 'everyUnit' };
 const temporary = { restore: true };
 
 test('normalizes instant, infinite and Ignore DEF options and rejects incompatible targets', () => {
   const once = normalizeEffect(effect('atk', -2, { infinite: true, ignoreDef: true }));
-  assert.deepEqual([once.duration, once.infinite, once.ignoreDef], [1, false, false]);
+  assert.deepEqual([once.stacks, once.infinite, once.ignoreDef], [3, true, false]);
   assert.equal(normalizeEffect(effect('currentHp', 1, { ignoreDef: true })).ignoreDef, false);
-  assert.equal(normalizeEffect(effect('def', -1, { ...tick, infinite: true, restore: true })).restore, false);
+  assert.equal(normalizeEffect(effect('def', -1, { ...tick, infinite: true, restore: true })).restore, true);
   for (const attr of ['str', 'xp', 'bld']) {
     assert.throws(() => plain().applyEffect(effect(attr, 1, { target: 'both' })), RangeError);
   }
   assert.throws(() => plain().applyEffect(effect('atk', 1.5)), RangeError);
-  assert.throws(() => plain().applyEffect(effect('atk', 1, { ...tick, duration: 0 })), RangeError);
+  assert.throws(() => plain().applyEffect(effect('atk', 1, { ...tick, stacks: 0 })), RangeError);
 });
 
 test('one ID extends per target, independent IDs coexist and manual removal only restores its own delta', () => {
   const b = plain();
   const curse = effect('def', -1, { ...temporary, target: 'both' });
   b.applyEffect(curse);
-  b.applyEffect({ ...curse, target: 'player', value: -7 });
+  b.applyEffect({ ...curse, target: 'player' });
   b.applyEffect(curse);
-  assert.deepEqual(active(b).map((e) => [e.target, e.remaining, e.accumulated]),
-    [['player', 7, -1], ['opponent', 5, -1]]);
+  assert.deepEqual(active(b).map((e) => [e.target, e.stacks, e.accumulated]),
+    [['player', 9, -1], ['opponent', 6, -1]]);
   b.applyEffect(effect('def', 4, { ...temporary, id: 'guard' }));
   assert.equal(b.state.player.def, 3);
   b.updatePlayer({ def: 2 });
@@ -66,31 +67,15 @@ test('one ID extends per target, independent IDs coexist and manual removal only
   assert.equal(b.state.player.def, 2);
 });
 
-test('STR and direct ATK/max HP project independently across edits, rewards and capped HP', () => {
+test('STR and max HP are unavailable to SMP, stat edits still change derived stats', () => {
   const b = plain();
-  b.applyEffect(effect('str', 2, temporary));
+  for (const key of ['str', 'maxHp']) assert.throws(() => b.applyEffect(effect(key, 1)), RangeError);
   b.applyEffect(effect('atk', 3, temporary));
-  b.applyEffect(effect('maxHp', 4, temporary));
-  b.restoreHealth('player');
-  b.updatePlayer({ xp: 9, lck: 3 });
-  b.updateOpponent({ maxHp: 80 });
-  const stats = () => {
-    const { str, atk, maxHp, currentHp } = b.state.player;
-    return [str, atk, maxHp, currentHp];
-  };
-  assert.deepEqual(stats(), [6, 9, 34, 34]);
-  play(b, 'STUN');
-  play(b, 'XP');
-  assert.equal(b.state.player.level, 2);
-  assert.deepEqual(stats(), [6, 9, 34, 34]);
-  b.removeEffect('test.str', 'player');
-  assert.deepEqual(stats(), [4, 7, 24, 24]);
-  assert.equal(play(b, 'POWER_ATK').effects[0].hpChange, -24);
-  assert.deepEqual(stats(), [4, 4, 20, 20]);
-  b.applyEffect(effect('str', -100, temporary));
-  assert.deepEqual(stats(), [1, 1, 5, 5]);
-  b.removeEffect('test.str', 'player');
-  assert.deepEqual(stats(), [4, 4, 20, 5]);
+  b.updatePlayer({ str: 6 });
+  assert.equal(b.state.player.atk, 9);
+  assert.equal(b.state.player.maxHp, 30);
+  b.removeEffect('test.atk', 'player');
+  assert.equal(b.state.player.atk, 6);
 });
 
 test('removing overlapping buffs and debuffs out of order cannot leave a hidden bonus at the ATK floor', () => {
@@ -120,7 +105,7 @@ test('effective luck, enemy attack, negative DEF, and immediate and periodic Ign
   b.updatePlayer({ def: 10 });
   b.applyEffect(effect('currentHp', -5, tick));
   b.applyEffect(effect('currentHp', -5, { ...tick, id: 'pierce', ignoreDef: true }));
-  assert.deepEqual(play(b).overTime.map((f) => f.events[0].change), [-1, -5]);
+  assert.deepEqual(play(b).overTime.flatMap(f => f.events.filter(e => e.kind === 'tick').map(e => e.change)), [-1, -5]);
   assert.equal(b.state.player.currentHp, 4);
 });
 
@@ -147,8 +132,8 @@ test('actual resource deltas are capped and reversed independently, without appl
 
 test('all final ticks run before expiration. Restoration and periodic healing can avert defeat', () => {
   const b = plain();
-  b.applyEffect(effect('def', -2, { ...temporary, duration: 1 }));
-  b.applyEffect(effect('currentHp', -2, { ...tick, ...temporary, duration: 1 }));
+  b.applyEffect(effect('def', -2, { ...temporary, stacks: 1 }));
+  b.applyEffect(effect('currentHp', -2, { ...tick, ...temporary, stacks: 1 }));
   b.updatePlayer({ currentHp: 3 });
   const result = play(b);
   assert.deepEqual(result.overTime.flatMap((f) => f.events.map((e) => [e.kind, e.change])),
@@ -173,40 +158,34 @@ test('per-turn DEF accumulates, restores on expiry, and infinite changes last on
   play(b);
   assert.equal(b.state.player.def, -6);
   assert.equal(active(b).length, 1);
-  assert.equal(active(b)[0].remaining, Infinity);
+  assert.equal(active(b)[0].infiniteStacks, 6);
   b.removeEffect('curse', 'player');
   assert.equal(b.state.player.def, -6);
   b.restart({ keepStats: true });
   assert.equal(b.state.player.def, 0);
 });
 
-test('cemetery hits both through armor once per group. DEF lasts three subsequent spins', () => {
+test('cemetery hits both through armor once per group without any debuffs', () => {
   const b = createTestBattle();
   b.updatePlayer({ def: 30 });
-  const env = play(b);
-  assert.equal(env.applications.length, 1);
+  b.updateOpponent({ def: 50 });
+  const result = play(b);
+  assert.equal(result.applications.length, 1);
   assert.deepEqual(hp(b), [8, 8]);
-  assert.deepEqual(active(b).map((e) => e.remaining), [3, 3]);
-  assert.deepEqual([b.state.player.def, b.state.opponent.def], [29, -1]);
-  play(b, 'STUN');
-  assert.equal(play(b, ['POWER_ATK', 'XP', 'BLD']).effects[0].hpChange, -4);
-  assert.equal(active(b)[0].remaining, 1);
-  play(b, 'BLD');
-  assert.deepEqual([b.state.player.def, b.state.opponent.def], [30, 0]);
+  assert.deepEqual([b.state.player.def, b.state.opponent.def], [30, 50]);
   assert.deepEqual(active(b), []);
-  assert.equal(env.applications[0].state.activeEffects[0].remaining, 3);
 });
 
-test('Wager gives two independent direct hits, five turns of a single DEF penalty, one history entry', () => {
+test('Wager gives two independent direct hits and one history entry', () => {
   const b = createTestBattle();
   b.updatePlayer({ bld: 10 });
   b.activate('wager');
   const result = play(b);
   assert.deepEqual(result.applications.map(({ state }) => [state.player.currentHp, state.opponent.currentHp]),
     [[8, 8], [6, 6]]);
-  assert.deepEqual(active(b).map((e) => [e.value, e.remaining]), [[-1, 5], [-1, 5]]);
+  assert.deepEqual(active(b), []);
   assert.equal(b.history.length, 1);
-  assert.equal(b.escapePenalty.hpLoss, 5);
+  assert.equal(b.escapePenalty.hpLoss, 3);
 });
 
 test('Frenzy resolves attacks before applying separate cemetery groups, no combo scaling', () => {
@@ -217,70 +196,42 @@ test('Frenzy resolves attacks before applying separate cemetery groups, no combo
   assert.deepEqual(result.applications.map((f) => f.group), [0, 2]);
   assert.equal(result.effects[1].hpChange, -2);
   assert.deepEqual(hp(b), [6, 4]);
-  assert.equal(active(b)[0].remaining, 5);
+  assert.deepEqual(active(b), []);
   b.activate('frenzy');
   assert.equal(play(b).applications.length, 1);
   assert.deepEqual(hp(b), [4, 2]);
-  assert.equal(active(b)[0].remaining, 7);
-  assert.equal(b.state.player.def, -1);
+  assert.deepEqual(active(b), []);
+  assert.equal(b.state.player.def, 1);
 });
 
-for (const length of [1, 2, 3]) {
-  test('miasma ×' + length + ' ticks once now and twice later, through armor and Stun', () => {
-    const b = createTestBattle();
-    b.updatePlayer({ def: 99 });
-    const first = play(b, Array.from({ length: 3 }, (_, i) => i < length ? 'ENEMY_ABILITY' : 'DMG'));
-    assert.equal(first.applications[0].state.player.currentHp, 10);
-    assert.equal(first.overTime[0].events[0].hpChange, -2);
-    assert.equal(b.state.player.currentHp, 8);
-    assert.equal(active(b)[0].remaining, 2);
-    play(b, 'STUN');
-    assert.equal(active(b)[0].remaining, 1);
-    play(b, 'XP');
-    assert.deepEqual(active(b), []);
-    assert.equal(b.state.player.currentHp, 4);
-    assert.equal(b.history.length, 3);
-  });
-}
-
-test('reapplying miasma before one tick extends the original damage, including Wager and Frenzy', () => {
-  const b = createTestBattle();
-  b.updatePlayer({ bld: 50 });
-  b.activate('frenzy');
-  b.activate('wager');
-  const result = play(b, 'ENEMY_ABILITY');
-  assert.equal(result.applications.length, 2);
-  assert.equal(result.applications[1].state.activeEffects[0].remaining, 5);
-  assert.equal(active(b)[0].remaining, 4);
-  assert.equal(b.state.player.currentHp, 8);
-  play(b, 'ENEMY_ABILITY');
-  assert.equal(active(b)[0].remaining, 5);
-  assert.equal(b.state.player.currentHp, 6);
-});
-
-test('optional combo scaling changes damage per tick. Wager doubles executions only', () => {
-  const { player, opponent } = testCombatants;
-  for (const [count, frenzy, damage] of [[1, false, 2], [2, false, 3], [3, false, 4], [3, true, 6]]) {
-    const b = new CombatSystem({ ...player, bld: 50 }, {
-      ...opponent, secondaryAbility: { ...opponent.secondaryAbility, scaleWithCombo: true },
-    });
-    if (frenzy) b.activate('frenzy');
-    b.activate('wager');
-    play(b, Array.from({ length: 3 }, (_, i) => i < count ? 'ENEMY_ABILITY' : 'ATK'));
-    assert.equal(active(b)[0].remaining, 4);
-    assert.equal(b.state.player.currentHp, 10 - damage);
-  }
+test('miasma decays 6, 4, 2 and a second application adds to the unspent stack', () => {
+  const b = createTestBattle('ElderScel');
+  const triple = play(b, 'ENEMY_ABILITY');
+  assert.equal(triple.applications[0].state.player.currentHp, 500);
+  assert.equal(triple.overTime[0].events[0].hpChange, -6);
+  assert.equal(active(b)[0].stacks, 2);
+  play(b, 'DMG');
+  assert.equal(active(b)[0].stacks, 1);
+  assert.equal(b.state.player.currentHp, 489);
+  const added = play(b, ['ENEMY_ABILITY', 'ENEMY_ABILITY', 'ATK']);
+  assert.equal(added.applications[0].events[0].effect.stacks, 3);
+  assert.equal(b.state.player.currentHp, 483);
+  play(b, 'CASKET');
+  assert.equal(b.state.player.currentHp, 479);
+  play(b, 'XP');
+  assert.equal(b.state.player.currentHp, 477);
+  assert.deepEqual(active(b), []);
 });
 
 test('Reroll cancels pending effects. No action can advance time again during playback', () => {
-  const b = createTestBattle();
+  const b = createTestBattle('ElderScel');
   b.updatePlayer({ bld: 50 });
   play(b, 'ENEMY_ABILITY');
   b.startSpin(['ENV', 'ENV', 'ENV']);
   b.reelStopped(2);
-  b.reroll(['STUN', 'STUN', 'STUN']);
-  assert.equal(active(b)[0].remaining, 2);
-  assert.deepEqual(hp(b), [8, 10]);
+  b.reroll(['CASKET', 'CASKET', 'CASKET']);
+  assert.equal(active(b)[0].stacks, 2);
+  assert.deepEqual(hp(b), [494, 10]);
   b.reelStopped(3);
   b.acceptSpin();
   b.beginOverTime();
@@ -290,9 +241,9 @@ test('Reroll cancels pending effects. No action can advance time again during pl
   assert.equal(b.escape(), null);
   assert.equal(b.acceptSpin(), null);
   assert.equal(b.applyEffect(effect('xp', 2)), null);
-  assert.equal(b.removeEffect('dummy.miasma', 'player'), null);
-  assert.deepEqual(hp(b), [6, 10]);
-  assert.equal(active(b)[0].remaining, 1);
+  assert.equal(b.removeEffect('GrMi:0', 'player'), null);
+  assert.deepEqual(hp(b), [490, 10]);
+  assert.equal(active(b)[0].stacks, 1);
   assert.equal(b.history.length, 2);
 });
 
@@ -324,7 +275,7 @@ for (const end of ['victory', 'defeat', 'escape', 'restart', 'keep']) {
 
 test('spent duration leaves non-restoring stat changes in battle only, and immediate damage can end it', () => {
   const b = plain();
-  b.applyEffect(effect('atk', 2, { ...tick, duration: 2, target: 'opponent' }));
+  b.applyEffect(effect('atk', 2, { ...tick, stacks: 2, target: 'opponent' }));
   play(b);
   play(b);
   assert.equal(active(b).length, 0);
@@ -347,4 +298,182 @@ test('each cemetery execution records actual damage for both targets before the 
   assert.equal(result.status, 'defeat');
   assert.deepEqual(active(b), []);
   assert.deepEqual([b.state.player.def, b.state.opponent.def], [15, 30]);
+});
+
+test('Duration changes only lifetime, combo can be disabled even with multiple base stacks', () => {
+  for (const [comboStacking, count] of [[false, 2], [true, 6]]) {
+    const b = new CombatSystem({ id: 'p', name: 'P', str: 3 }, {
+      id: 'o', name: 'O', maxHp: 10, atk: 2,
+      secondaryAbility: {
+        name: 'guard', icon: '#',
+        effects: () => [effect('atk', 2, { ...temporary, comboStacking, stacks: 2 })],
+      },
+    });
+    play(b, 'ENEMY_ABILITY');
+    assert.equal(active(b)[0].stacks, count);
+    for (let i = 0; i < count; i++) {
+      assert.equal(b.state.player.atk, 5);
+      play(b);
+    }
+    assert.equal(b.state.player.atk, 3);
+    assert.deepEqual(active(b), []);
+  }
+});
+
+const scales = { restacking: 'Duration+Magnitude' };
+
+test('infinite miasma stacks keep ticking, reapplication increases magnitude, only finite stacks decay', () => {
+  const b = createTestBattle('ElderScel');
+  const poison = effect('currentHp', -2, { ...tick, ...scales, infinite: true, ignoreDef: true, stacks: 2 });
+  b.applyEffect(poison);
+  const hits = [];
+  function step() {
+    const hp = b.state.player.currentHp;
+    play(b, b.slotMode === 'stun' ? 'XP' : 'CASKET');
+    hits.push(hp - b.state.player.currentHp);
+  }
+  step();
+  step();
+  b.applyEffect({ ...poison, stacks: 1 });
+  step();
+  b.applyEffect({ ...poison, infinite: false });
+  assert.equal(active(b).length, 1);
+  assert.equal(magnitude(active(b)[0]), -10);
+  step();
+  step();
+  step();
+  assert.deepEqual(hits, [4, 4, 6, 10, 8, 6]);
+  assert.deepEqual(active(b).map(e => [e.stacks, e.infiniteStacks]), [[3, 3]]);
+  b.removeEffect(poison.id, 'player');
+  step();
+  assert.equal(hits.at(-1), 0);
+});
+
+test('DEF is applied once to a whole stack and independently per named periodic effect', () => {
+  const b = plain();
+  b.updatePlayer({ def: 3 });
+  b.applyEffect(effect('currentHp', -2, { ...tick, ...scales }));
+  b.applyEffect(effect('currentHp', -1, { ...tick, ...scales, id: 'other', name: 'Other' }));
+  assert.equal(active(b).length, 2);
+  play(b);
+  assert.equal(b.state.player.currentHp, 16);
+  play(b);
+  assert.equal(b.state.player.currentHp, 14);
+});
+
+test('mixed Once modifiers reproject independently and restore even with infinite stacks', () => {
+  const b = plain();
+  const guard = effect('def', 1, { ...temporary, ...scales, stacks: 2 });
+  b.applyEffect(guard);
+  b.applyEffect({ ...guard, infinite: true, stacks: 1 });
+  b.applyEffect({ ...guard, id: 'other', value: -2 });
+  assert.equal(b.state.player.def, -1);
+  play(b);
+  assert.equal(b.state.player.def, 0);
+  play(b);
+  assert.equal(b.state.player.def, 1);
+  play(b);
+  assert.equal(b.state.player.def, 1);
+  b.removeEffect(guard.id, 'player');
+  assert.equal(b.state.player.def, 0);
+});
+
+test('each attack group spends only its owner’s stack, including within a single Frenzy', () => {
+  const b = plain();
+  b.applyEffect(effect('atk', 1, { ...temporary, ...scales, unit: 'attack', target: 'both' }));
+  b.activate('frenzy');
+  const mixed = play(b, ['ATK', 'DMG', 'ATK']);
+  assert.deepEqual(mixed.effects.map(e => e.hpChange), [-7, -5, -6]);
+  assert.deepEqual(active(b).map(e => [e.target, e.stacks]), [['player', 1], ['opponent', 2]]);
+  assert.equal(play(b, 'ATK').effects[0].hpChange, -15);
+  assert.equal(b.state.player.atk, 4);
+  assert.deepEqual(active(b).map(e => e.stacks), [2]);
+});
+
+test('Duration attack buff spans three own attacks, regardless of spins, periodic HP loss or combo', () => {
+  const b = plain();
+  b.updateOpponent({ maxHp: 200, currentHp: 200 });
+  b.applyEffect(effect('atk', 1, { ...temporary, unit: 'attack' }));
+  b.applyEffect(effect('currentHp', -1, { ...tick, ignoreDef: true }));
+  play(b, 'DMG');
+  play(b);
+  assert.equal(active(b)[0].stacks, 3);
+  assert.equal(play(b, 'ATK').effects[0].hpChange, -15);
+  play(b, 'CASKET');
+  play(b, 'XP');
+  assert.equal(active(b)[0].stacks, 2);
+  assert.equal(play(b, 'POWER_ATK').effects[0].hpChange, -18);
+  assert.equal(play(b, 'POWER_ATK').effects[0].hpChange, -18);
+  assert.equal(play(b, 'ATK').effects[0].hpChange, -12);
+  assert.deepEqual(active(b), []);
+});
+
+test('attack ticks use the pre-decrement count after each own hit. Reroll, ENV and other clocks spend none', () => {
+  const b = plain();
+  b.applyEffect(effect('xp', 2, { ...tick, ...scales, unit: 'attack' }));
+  b.startSpin(['ATK', 'ATK', 'ATK']);
+  b.reelStopped(2);
+  assert.ok(b.reroll(['ENV', 'ENV', 'ENV']));
+  b.reelStopped(3);
+  b.acceptSpin();
+  b.completeTurn();
+  b.prepareTurn();
+  assert.equal(b.state.player.xp, 0);
+  assert.equal(active(b)[0].stacks, 3);
+  b.activate('frenzy');
+  const spin = play(b, ['ATK', 'DMG', 'ATK']);
+  assert.deepEqual(spin.effects.map(e => e.state.player.xp), [0, 6, 6]);
+  assert.equal(b.state.player.xp, 10);
+  assert.equal(active(b)[0].stacks, 1);
+});
+
+test('an ability cannot retroactively count an attack from its own Frenzy spin', () => {
+  const b = new CombatSystem({ id: 'p', name: 'P', str: 3, bld: 50 }, {
+    id: 'o', name: 'O', maxHp: 50, atk: 2,
+    secondaryAbility: {
+      name: 'trap', icon: '*',
+      effects: () => [effect('xp', 1, { ...tick, unit: 'attack', stacks: 1 })],
+    },
+  });
+  b.activate('frenzy');
+  play(b, ['ENEMY_ABILITY', 'ATK', 'ATK']);
+  assert.equal(b.state.player.xp, 0);
+  assert.equal(active(b)[0].stacks, 1);
+  play(b, 'ATK');
+  assert.equal(b.state.player.xp, 1);
+  assert.deepEqual(active(b), []);
+});
+
+test('Self, Opponent and Both resolve from either caster', () => {
+  for (const [caster, other] of [['player', 'opponent'], ['opponent', 'player']]) {
+    assert.equal(resolveTarget(caster, 'self'), caster);
+    assert.equal(resolveTarget(caster, 'opponent'), other);
+    assert.equal(resolveTarget(caster, 'both'), 'both');
+  }
+});
+
+test('debugger groups mixed stacks of a named effect but keeps two names on HP independent', () => {
+  const b = plain();
+  const recipe = effect('currentHp', -1, { ...scales, ...tick, name: 'Порез', stacks: 1 });
+  const first = debugEffect(recipe);
+  b.applyEffect(first);
+  b.applyEffect(debugEffect({ ...recipe, infinite: true, stacks: 2 }));
+  b.applyEffect(debugEffect({ ...recipe, name: 'Ожог' }));
+  assert.deepEqual(active(b).map(e => [e.name, e.stacks, e.infiniteStacks]), [['Порез', 3, 2], ['Ожог', 1, 0]]);
+  b.removeEffect(first.id, 'player');
+  assert.equal(active(b)[0].name, 'Ожог');
+  play(b);
+  assert.equal(b.state.player.currentHp, 19);
+});
+
+test('debugger enemy Self heal happens only once and leaves no status or pending tick', () => {
+  const b = plain();
+  b.updateOpponent({ currentHp: 10 });
+  const heal = debugEffect(effect('currentHp', 2, {
+    name: 'Лечение', target: resolveTarget('opponent', 'self'), comboStacking: false, restacking: 'Duration', stacks: 1,
+  }));
+  assert.equal(b.applyEffect(heal)[0].hpChange, 2);
+  assert.deepEqual(active(b), []);
+  play(b);
+  assert.deepEqual(hp(b), [20, 12]);
 });

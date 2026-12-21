@@ -6,7 +6,7 @@ import { forceSpin } from '../src/combat/forced-spin.ts';
 import { getSlotDistribution, spin } from '../src/combat/slots.ts';
 import { resolveSpin } from '../src/combat/spin-rules.ts';
 import { symbolsByMode } from '../src/combat/symbols.ts';
-import { createTestBattle } from '../src/encounters/test-battle.ts';
+import { createTestBattle } from './library.mjs';
 
 function applySpin(battle, symbols) {
   if (!battle.startSpin(symbols)) return null;
@@ -26,18 +26,18 @@ test('starts a new test encounter with the prescribed stats and resources', () =
   const battle = createTestBattle();
   assert.deepEqual(battle.state, {
     player: {
-      id: 'player', name: 'Скелет', str: 2, lck: 0, def: 0, atk: 2, maxHp: 10, currentHp: 10,
+      shld: 0, shieldSerial: 0, shieldChunks: [], id: 'Scel1', name: 'Скелет', str: 2, lck: 1, def: 1, atk: 2, maxHp: 10, currentHp: 10,
       xp: 0, bld: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
     opponent: {
-      id: 'entity-1', name: 'Дамми Враг', instrumentalName: 'Дамми Врагом',
-      maxHp: 10, currentHp: 10, atk: 2, lck: 0, def: 0,
+      shld: 0, shieldSerial: 0, shieldChunks: [], id: 'Dummy', name: 'Дамми Враг', instrumentalName: 'Дамми Врагом',
+      maxHp: 10, currentHp: 10, atk: 2, lck: 1, def: 0,
     },
     activeEffects: [],
     bonuses: { player: {}, opponent: {} },
     baseStats: {
-      player: { str: 2, lck: 0, atk: 2, def: 0, maxHp: 10 },
-      opponent: { lck: 0, atk: 2, def: 0, maxHp: 10 },
+      player: { str: 2, lck: 1, atk: 2, def: 1, maxHp: 10 },
+      opponent: { lck: 1, atk: 2, def: 0, maxHp: 10 },
     },
     stunSpinsRemaining: 0,
     status: 'ongoing',
@@ -84,7 +84,7 @@ test('earns and spends one stat point per 10 XP across STR, LCK and DEF', () => 
 });
 
 for (const [effectiveLuck, weights] of [
-  [-99, [200, 25, 400, 75, 50]],
+  [-99, [150, 25, 450, 75, 50]],
   [-10, [200, 25, 400, 75, 50]],
   [-6, [240, 25, 360, 75, 50]],
   [-1, [290, 45, 310, 55, 50]],
@@ -92,7 +92,7 @@ for (const [effectiveLuck, weights] of [
   [1, [310, 55, 290, 45, 50]],
   [6, [360, 75, 240, 25, 50]],
   [10, [400, 75, 200, 25, 50]],
-  [99, [400, 75, 200, 25, 50]],
+  [99, [450, 75, 150, 25, 50]],
 ]) {
   test(`redistributes Normal slot weights at Effective LCK ${effectiveLuck}`, () => {
     const distribution = getSlotDistribution('normal', 150 + effectiveLuck, 150);
@@ -119,7 +119,7 @@ test('uses the location weight and immediately updates when either LCK changes',
 test('draws three independent reels using weighted interval boundaries', () => {
   const distribution = getSlotDistribution('normal', 0, 0);
   for (const [sample, symbol] of [
-    [0, 'ATK'], [300 / 750 - Number.EPSILON, 'ATK'], [300 / 750, 'STUN'],
+    [0, 'ATK'], [300 / 750 - Number.EPSILON, 'ATK'], [300 / 750, 'CASKET'],
     [350 / 750, 'DMG'], [650 / 750, 'ENEMY_ABILITY'], [700 / 750, 'ENV'],
     [1 - Number.EPSILON, 'ENV'],
   ]) {
@@ -128,7 +128,7 @@ test('draws three independent reels using weighted interval boundaries', () => {
 
   const samples = [0.1, 0.44, 0.96];
   let draws = 0;
-  assert.deepEqual(spin(distribution, () => samples[draws++]), ['ATK', 'STUN', 'ENV']);
+  assert.deepEqual(spin(distribution, () => samples[draws++]), ['ATK', 'CASKET', 'ENV']);
   assert.equal(draws, 3);
   assert.throws(() => spin(distribution, () => 1), RangeError);
 });
@@ -179,7 +179,7 @@ test('applies ATK × multiplier minus DEF once in either direction, at least one
 for (const duration of [1, 2, 3]) {
   test(`Stun ×${duration} lasts through precisely ${duration} subsequent spin(s)`, () => {
     const battle = createTestBattle();
-    assert.equal(forced(battle, 'STUN', duration).effects[0].multiplier, duration);
+    assert.equal(forced(battle, 'CASKET', duration).effects[0].multiplier, duration);
     assert.equal(battle.state.stunSpinsRemaining, duration);
     assert.equal(battle.slotMode, 'stun');
     assert.throws(() => applySpin(battle, ['ATK', 'ATK', 'ATK']), RangeError);
@@ -199,7 +199,7 @@ test('uses Stun multipliers for XP, BLD and boosted ATK', () => {
   const battle = createTestBattle();
   battle.updatePlayer({ xp: 9 });
   battle.updateOpponent({ def: 1 });
-  forced(battle, 'STUN');
+  forced(battle, 'CASKET');
   assert.equal(forced(battle, 'XP').effects[0].xpGain, 3);
   assert.equal(battle.state.player.xp, 12);
   assert.equal(battle.state.player.level, 2);
@@ -228,8 +228,8 @@ test('encounters without special sources keep inert symbols in the spin history'
 
 test('enemy and location sources can interpret a combo independently', () => {
   const calls = [];
-  const source = { name: 'Custom', icon: '*', scaleWithCombo: true };
-  const hp = { ...source, id: 'health', target: 'player', attribute: 'currentHp', frequency: 'once', duration: 1 };
+  const source = { name: 'Custom', icon: '*' };
+  const hp = { ...source, id: 'health', target: 'player', attribute: 'currentHp', frequency: 'once', stacks: 1, unit: 'turn', comboStacking: false, restacking: 'Duration' };
   const battle = new CombatSystem(
     { id: 'p', name: 'Player', str: 2 },
     {
@@ -259,9 +259,9 @@ for (const [symbol, role, status] of [
 ]) {
   test(`reports ${status}, clamps overkill and locks the combat until restart`, () => {
     const battle = createTestBattle();
-    assert.equal(forced(battle, symbol).effects[0].hpChange, -6);
+    assert.equal(forced(battle, symbol).effects[0].hpChange, symbol === 'DMG' ? -5 : -6);
     const finalTurn = forced(battle, symbol);
-    assert.equal(finalTurn.effects[0].hpChange, -4);
+    assert.equal(finalTurn.effects[0].hpChange, symbol === 'DMG' ? -5 : -4);
     assert.equal(finalTurn.status, status);
     assert.equal(battle.state[role].currentHp, 0);
 
@@ -288,7 +288,7 @@ test('restores either participant independently and limits history to three snap
   const damage = forced(battle, 'DMG', 2);
   const roll = ['ATK', 'ATK', 'ENV'];
   const attack = applySpin(battle, roll);
-  roll[0] = 'STUN';
+  roll[0] = 'CASKET';
   const event = forced(battle, 'ENEMY_ABILITY', 1);
   assert.deepEqual(attack.symbols, ['ATK', 'ATK', 'ENV']);
   assert.equal(original.opponent.currentHp, 10);
@@ -296,10 +296,10 @@ test('restores either participant independently and limits history to three snap
   assert.ok(Object.isFrozen(attack.symbols));
   assert.deepEqual(battle.history, [damage, attack, event]);
 
-  assert.equal(battle.restoreHealth('opponent'), 7);
+  assert.equal(battle.restoreHealth('opponent'), 6);
   assert.equal(battle.state.opponent.currentHp, 10);
-  assert.equal(battle.state.player.currentHp, 1);
-  assert.equal(battle.restoreHealth('player'), 9);
+  assert.equal(battle.state.player.currentHp, 3);
+  assert.equal(battle.restoreHealth('player'), 7);
   assert.equal(battle.restoreHealth('player'), 0);
   assert.equal(battle.state.player.currentHp, 10);
   assert.deepEqual(battle.history, [damage, attack, event]);
@@ -310,7 +310,7 @@ test('restart restores initial statistics, resources, HP, Stun and history', () 
   const original = battle.state;
   battle.updatePlayer({ str: 5, currentHp: 3, lck: 100, def: 3, xp: 11, bld: 7 });
   battle.updateOpponent({ maxHp: 20, currentHp: 12, atk: 8, lck: 5, def: 4 });
-  forced(battle, 'STUN');
+  forced(battle, 'CASKET');
   forced(battle, 'BLD');
   assert.equal(battle.slotMode, 'stun');
   battle.restart();
@@ -325,7 +325,7 @@ test('restart with current stats refills HP and clears battle effects and histor
   const original = battle.state;
   battle.updatePlayer({ str: 3, def: 1, lck: 4, currentHp: 6, xp: 9, bld: 40 });
   battle.updateOpponent({ maxHp: 17, atk: 5, lck: 2, def: 2, currentHp: 3 });
-  forced(battle, 'STUN');
+  forced(battle, 'CASKET');
   forced(battle, 'XP', 3);
   battle.updatePlayer({ currentHp: 0 });
   assert.equal(battle.state.status, 'defeat');

@@ -1,0 +1,12 @@
+{
+  "ID": "Scel1",
+  "Name": "Скелет",
+  "Type": "Скелет",
+  "STR": 2,
+  "DEF": 1,
+  "LCK": 0,
+  "Ability": null,
+  "Sprite": "Sceleton.png",
+  "Special_Name": "Скелета",
+  "Flavor_Text": "Гремит костями"
+}

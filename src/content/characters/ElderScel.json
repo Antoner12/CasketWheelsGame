@@ -1,0 +1,12 @@
+{
+  "ID": "ElderScel",
+  "Name": "Дед Скелет",
+  "Type": "Скелет",
+  "STR": 100,
+  "DEF": 50,
+  "LCK": 25,
+  "Ability": null,
+  "Sprite": "Elder_Sceleton.png",
+  "Special_Name": "Деда Скелета",
+  "Flavor_Text": "Много знает"
+}

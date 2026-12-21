@@ -1,4 +1,10 @@
+import { emptyShield } from './shield.ts';
+import type { ShieldChunk } from './shield.ts';
+
 export interface CombatEntity {
+  readonly shld: number;
+  readonly shieldSerial: number;
+  readonly shieldChunks: readonly ShieldChunk[];
   readonly id: string;
   readonly name: string;
   readonly lck: number;
@@ -98,7 +104,7 @@ export function createPlayer({
   validateStat('Spent stat points', spentStatPoints);
 
   return withHp({
-    id, name, str, lck, def, ...statsFromStrength(str), currentHp, xp, bld,
+    ...emptyShield, id, name, str, lck, def, ...statsFromStrength(str), currentHp, xp, bld,
     ...progression(xp, spentStatPoints),
     spentStatPoints,
   }, currentHp);
@@ -112,7 +118,7 @@ export function createOpponent({
   validateStat('DEF', def);
   validateStat('Maximum HP', maxHp, 1);
 
-  return withHp({ id, name, instrumentalName, lck, atk, def, maxHp, currentHp }, currentHp);
+  return withHp({ ...emptyShield, id, name, instrumentalName, lck, atk, def, maxHp, currentHp }, currentHp);
 }
 
 export function spendStatPoint(player: PlayerEntity, stat: PrimaryStat): PlayerEntity | null {

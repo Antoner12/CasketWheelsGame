@@ -1,0 +1,12 @@
+{
+  "ID": "StrDummy",
+  "Name": "Сильный Дамми",
+  "Max_HP": 500,
+  "ATK": 5,
+  "DEF": 10,
+  "LCK": 5,
+  "Sprite": "Enemy_entity2.png",
+  "Ability": "LifeStrike",
+  "Tvor_Name": "Сильным Дамми",
+  "Flavor_Text": "Сильный дурашка"
+}

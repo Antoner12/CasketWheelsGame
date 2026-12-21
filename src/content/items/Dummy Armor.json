@@ -1,0 +1,10 @@
+{
+  "ID": "Dummy Armor",
+  "Name": "Броня",
+  "Category": "Броня",
+  "Stat": "DEF",
+  "Stat_gain": 5,
+  "Sprite": null,
+  "Ability": null,
+  "Flavor_Text": "Броня даёт +деф"
+}

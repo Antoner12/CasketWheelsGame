@@ -1,11 +1,13 @@
-import { createOpponent, createPlayer, MAX_STRENGTH, statsFromStrength, withHp, withResources } from './entity.ts';
-import type { CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
+import { createOpponent, createPlayer, statsFromStrength, withHp, withResources } from './entity.ts';
+import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
 
-const common = ['lck', 'atk', 'def', 'currentHp', 'maxHp'] as const;
-const playerOnly = ['str', 'xp', 'bld'] as const;
+import { emptyShield, spendShield } from './shield.ts';
+
+const common = ['shld', 'lck', 'atk', 'def', 'currentHp'] as const;
+const playerOnly = ['xp', 'bld'] as const;
 export type Attribute = typeof common[number] | typeof playerOnly[number];
 export type EffectTarget = CombatRole | 'both';
-type Stat = Exclude<Attribute, 'currentHp' | 'xp' | 'bld'>;
+type Stat = Exclude<Attribute, 'shld' | 'currentHp' | 'xp' | 'bld'>;
 type Bonuses = Partial<Record<Stat, number>>;
 
 export function attributesFor(target: EffectTarget): readonly Attribute[] {
@@ -35,8 +37,8 @@ export function initialStats(player: PlayerEntity, opponent: OpponentEntity): Ba
   return Object.freeze({ player, opponent, baseStats: baseStats(player, opponent), bonuses: emptyBonuses });
 }
 
-export function damageAfterDefense(damage: number, def: number, ignoreDef = false) {
-  return ignoreDef ? damage : Math.max(1, damage - def);
+export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false) {
+  return target.shld > 0 || ignoreDef ? damage : Math.max(1, damage - target.def);
 }
 
 function clamp(n: number, min: number, max = Number.MAX_SAFE_INTEGER) {
@@ -47,7 +49,7 @@ function clamp(n: number, min: number, max = Number.MAX_SAFE_INTEGER) {
 // erase another effect's contribution when modifiers are removed out of order.
 function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses']): S {
   const { player, opponent } = state.baseStats;
-  const str = clamp(player.str + (bonuses.player.str ?? 0), 1, MAX_STRENGTH);
+  const str = player.str;
   function shared(role: CombatRole, atk: number, maxHp: number) {
     const base = state.baseStats[role];
     const delta = bonuses[role];
@@ -55,7 +57,7 @@ function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses'
       lck: clamp(base.lck + (delta.lck ?? 0), Number.MIN_SAFE_INTEGER),
       def: clamp(base.def + (delta.def ?? 0), Number.MIN_SAFE_INTEGER),
       atk: clamp(atk + (delta.atk ?? 0), 0),
-      maxHp: clamp(maxHp + (delta.maxHp ?? 0), 1),
+      maxHp,
     };
   }
   const { atk, maxHp } = statsFromStrength(str);
@@ -69,27 +71,39 @@ function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses'
 }
 
 export function clearBonuses<S extends BattleStats>(state: S): S {
-  return project(state, emptyBonuses);
+  return project({
+    ...state,
+    player: { ...state.player, ...emptyShield }, opponent: { ...state.opponent, ...emptyShield },
+  }, emptyBonuses);
 }
 
 export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o: OpponentStatEdit): S {
   const player = createPlayer({ ...state.player, ...state.baseStats.player, ...p });
   const opponent = createOpponent({ ...state.opponent, ...state.baseStats.opponent, ...o });
-  // HP can exceed the unmodified maximum. Clamp it only after projecting bonuses.
+
   return project({
     ...state, baseStats: baseStats(player, opponent),
-    player: { ...player, currentHp: p.currentHp ?? state.player.currentHp },
-    opponent: { ...opponent, currentHp: o.currentHp ?? state.opponent.currentHp },
+    player: { ...player, shld: state.player.shld, shieldChunks: state.player.shieldChunks, shieldSerial: state.player.shieldSerial },
+    opponent: { ...opponent, shld: state.opponent.shld, shieldChunks: state.opponent.shieldChunks, shieldSerial: state.opponent.shieldSerial },
   }, state.bonuses);
 }
 
+// Resolve one hit against the snapshot left by the preceding event.
+export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, raw: number, ignoreDef = false) {
+  const target = state[role];
+  const updated = target.shld > 0
+    ? spendShield(target, Math.max(1, raw))
+    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef));
+  return { state: Object.freeze({ ...state, [role]: updated }), change: updated.currentHp - target.currentHp };
+}
+
 export function changeAttribute<S extends BattleStats>(
-  state: S, role: CombatRole, attribute: Attribute, value: number, ignoreDef: boolean, reverting = false,
+  state: S, role: CombatRole, attribute: Exclude<Attribute, 'shld'>, value: number, ignoreDef: boolean, reverting = false,
 ): { state: S; change: number; contribution?: number } {
   const entity = state[role];
   if (attribute === 'currentHp') {
-    const delta = value < 0 && !reverting ? -damageAfterDefense(-value, entity.def, ignoreDef) : value;
-    const updated = withHp(entity, entity.currentHp + delta);
+    if (value < 0 && !reverting) return takeDamage(state, role, -value, ignoreDef);
+    const updated = withHp(entity, entity.currentHp + value);
     return {
       state: Object.freeze({ ...state, [role]: updated }),
       change: updated.currentHp - entity.currentHp,
@@ -102,15 +116,13 @@ export function changeAttribute<S extends BattleStats>(
     return { state: Object.freeze({ ...state, player }), change: player[attribute] - state.player[attribute] };
   }
 
-  const before = attribute === 'str' ? state.player.str : entity[attribute];
-  const min = attribute === 'str' || attribute === 'maxHp' ? 1
-    : attribute === 'lck' || attribute === 'def' ? Number.MIN_SAFE_INTEGER : 0;
-  const max = attribute === 'str' ? MAX_STRENGTH : Number.MAX_SAFE_INTEGER;
-  const delta = reverting ? value : clamp(before + value, min, max) - before;
+  const before = entity[attribute];
+  const min = attribute === 'atk' ? 0 : Number.MIN_SAFE_INTEGER;
+  const delta = reverting ? value : clamp(before + value, min) - before;
   const previous = state.bonuses[role];
   const updated = Object.freeze({ ...previous, [attribute]: (previous[attribute] ?? 0) + delta });
   const next = project(state, Object.freeze({ ...state.bonuses, [role]: updated }));
-  const after = attribute === 'str' ? next.player.str : next[role][attribute];
+  const after = next[role][attribute];
   // Another effect may have pushed the raw total below a floor. A hidden
   // contribution must still be removed when its owner expires.
   return { state: next, change: after - before, contribution: delta };

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readdirSync } from 'node:fs';
+import { CombatSystem } from '../src/combat/combat-system.ts';
+import { loadLibrary } from '../src/content/library.ts';
+import { combinePlayer, testBattle } from '../src/encounters/test-battle.ts';
+import { createTestBattle, files, library } from './library.mjs';
+
+function play(battle, action, modifiers = []) {
+  for (const modifier of modifiers) assert.ok(battle.activate(modifier));
+  assert.ok(battle.startSpin([action, action, action]));
+  battle.reelStopped(2);
+  battle.reelStopped(3);
+  const result = battle.acceptSpin();
+  battle.beginOverTime();
+  battle.completeTurn();
+  battle.prepareTurn();
+  return result;
+}
+
+test('every configured PNG exists with the exact spelling and case', () => {
+  for (const kind of ['characters', 'caskets', 'locations', 'enemies', 'items']) {
+    const names = readdirSync(new URL('../public/assets/' + kind + '/', import.meta.url));
+    for (const { Sprite } of library[kind].values()) {
+      if (Sprite) assert.ok(names.includes(Sprite), kind + '/' + Sprite);
+    }
+  }
+});
+
+test('item definitions and location metadata are available without equipping items', () => {
+  for (const [id, stat] of [['Dummy Armor', 'DEF'], ['Dummy Weapon', 'ATK'], ['Dummy Charm', 'LCK']]) {
+    const item = library.items.get(id);
+    assert.deepEqual([item.Stat, item.Stat_gain, item.Sprite, item.Ability], [stat, 5, null, null]);
+  }
+  assert.equal(library.locations.get('GraveyardDebug').Music, 'Debug_Theme');
+});
+
+for (const hero of ['Scel1', 'ElderScel']) {
+  for (const enemy of ['Dummy', 'Dog1']) {
+    test(hero + ' vs ' + enemy + ' combines card stats, caps each pair of weights and resets', () => {
+      const b = createTestBattle(hero, enemy);
+      const initial = b.state;
+      const { player: p, opponent: o } = initial;
+      const elder = hero === 'ElderScel';
+      assert.deepEqual([p.id, o.id, o.atk, o.def, o.currentHp, o.lck], [hero, enemy, 2, 0, 10, 1]);
+      assert.deepEqual([p.str, p.def, p.lck, p.atk, p.currentHp, p.maxHp],
+        elder ? [100, 50, 26, 100, 500, 500] : [2, 1, 1, 2, 10, 10]);
+      assert.equal(b.slotDistribution.effectiveLuck, elder ? 25 : 0);
+      assert.deepEqual(b.slotDistribution.entries.map(e => e.weight),
+        elder ? [450, 75, 150, 25, 50] : [300, 50, 300, 50, 50]);
+      play(b, 'ENEMY_ABILITY');
+      assert.equal(b.state.activeEffects[0].id, enemy === 'Dummy' ? 'GrMi:0' : 'ScBa:0');
+      b.restart();
+      assert.deepEqual(b.state, initial);
+    });
+  }
+}
+
+test('all three bonuses apply before deriving player stats', () => {
+  const { character, casket } = testBattle(library);
+  const p = combinePlayer(character, { ...casket, STR: 3, DEF: 4, LCK: -1 });
+  assert.deepEqual([p.str, p.def, p.lck, p.atk, p.maxHp], [5, 5, -1, 5, 25]);
+});
+
+for (const [mods, combo, repeats] of [
+  [[], 3, 1], [['wager'], 3, 2], [['frenzy'], 5, 1], [['wager', 'frenzy'], 5, 2],
+]) {
+  test('triple symbols with ' + (mods.join(' + ') || 'no modifiers') + ' distinguish combo from repetitions', () => {
+    function run(action, enemy = 'Dummy') {
+      const battle = createTestBattle('ElderScel', enemy);
+      battle.updatePlayer({ bld: 50 });
+      const result = play(battle, action, mods);
+      if (action !== 'CASKET') assert.equal(result.applications.length, repeats);
+      return battle;
+    }
+
+    const stun = run('CASKET');
+    assert.equal(stun.state.stunSpinsRemaining, combo * repeats);
+    play(stun, 'XP');
+    assert.equal(stun.state.stunSpinsRemaining, combo * repeats - 1);
+
+    const miasma = run('ENEMY_ABILITY');
+    const duration = combo * repeats;
+    assert.equal(miasma.state.player.currentHp, 500 - 2 * duration);
+    assert.equal(miasma.state.activeEffects[0].stacks, duration - 1);
+    for (let i = 1; i < duration; i++) play(miasma, miasma.slotMode === 'stun' ? 'XP' : 'CASKET');
+    assert.equal(miasma.state.player.currentHp, 500 - duration * (duration + 1));
+    assert.deepEqual(miasma.state.activeEffects, []);
+
+    const bark = run('ENEMY_ABILITY', 'Dog1');
+    assert.equal(bark.state.activeEffects[0].stacks, duration);
+    for (let i = 0; i < duration; i++) {
+      assert.equal(bark.state.opponent.def, duration - i);
+      play(bark, bark.slotMode === 'stun' ? 'XP' : 'CASKET');
+    }
+    assert.equal(bark.state.opponent.def, 0);
+    assert.deepEqual(bark.state.activeEffects, []);
+
+    const zombies = run('ENV');
+    assert.equal(zombies.state.player.currentHp, 500 - 2 * repeats);
+    assert.equal(zombies.state.opponent.currentHp, 10 - 2 * repeats);
+    assert.deepEqual(zombies.state.activeEffects, []);
+  });
+}
+
+test('new cards resolve by ID and a casket can apply multiple SMP effects instead of stun', () => {
+  const extra = structuredClone(files);
+  const guard = extra['abilities/ScBa.json'].Effects[0];
+  extra['characters/new.json'] = { ...extra['characters/Scel1.json'], ID: 'hero', STR: 7 };
+  extra['enemies/new.json'] = { ...extra['enemies/Dog1.json'], ID: 'wolf', ATK: 5 };
+  extra['abilities/dual.json'] = {
+    ID: 'dual', Name: 'Dual', Icon: '*', Type: 'SMP',
+    Effects: [guard, { ...guard, Target: 'opponent', Value: -1 }],
+  };
+  extra['caskets/Old_casket.json'].Ability = 'dual';
+  const { participants: { player, opponent }, location } = testBattle(loadLibrary(extra), 'hero', 'wolf');
+  const b = new CombatSystem(player, opponent, location);
+  assert.deepEqual([b.state.player.maxHp, b.state.opponent.atk], [35, 5]);
+  b.updatePlayer({ bld: 10 });
+  assert.equal(play(b, 'CASKET', ['wager']).applications.length, 1);
+  assert.equal(b.slotMode, 'normal');
+  assert.deepEqual([b.state.player.def, b.state.opponent.def], [7, -6]);
+  assert.deepEqual(b.state.activeEffects.map(e => e.id), ['dual:0', 'dual:1']);
+});
+
+test('a newly discovered casket changes the sprite, stats and caster of the same ability', () => {
+  const alt = { ...files['caskets/Old_casket.json'], ID: 'Other', Sprite: 'Other.png',
+    STR: 3, DEF: 4, LCK: 5, Ability: 'GrMi' };
+  const cards = loadLibrary({ ...files, 'caskets/other.json': alt,
+    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Ability: 'GrMi' } });
+  const { participants, sprites, location } = testBattle(cards, 'Scel1', 'StrDummy', 'Other');
+  const b = new CombatSystem(participants.player, participants.opponent, location);
+  const p = b.state.player;
+  assert.equal(sprites.casket, 'assets/caskets/Other.png');
+  assert.deepEqual([p.str, p.def, p.lck, p.atk, p.maxHp], [5, 5, 5, 5, 25]);
+  play(b, 'CASKET');
+  assert.equal(b.state.opponent.currentHp, 494);
+  assert.equal(b.slotMode, 'normal');
+  play(b, 'ENEMY_ABILITY');
+  assert.deepEqual(b.state.activeEffects.map(e => [e.id, e.target, e.stacks]),
+    [['GrMi:0', 'opponent', 1], ['GrMi:0', 'player', 2]]);
+});
+
+for (const hero of ['Scel1', 'ElderScel']) {
+  test(hero + ' vs Strong Dummy uses LifeStrike, uses own stats and resets', () => {
+    const b = createTestBattle(hero, 'StrDummy');
+    const o = b.state.opponent;
+    assert.equal(library.enemies.get(o.id).Ability, 'LifeStrike');
+    assert.deepEqual([o.name, o.instrumentalName, o.maxHp, o.atk, o.def, o.lck],
+      ['Сильный Дамми', 'Сильным Дамми', 500, 5, 10, 5]);
+    assert.equal(b.slotDistribution.effectiveLuck, hero === 'Scel1' ? -4 : 21);
+    play(b, 'ENEMY_ABILITY');
+    assert.equal(b.state.player.currentHp, hero === 'Scel1' ? 7 : 497);
+    b.restart();
+    assert.equal(b.state.opponent.currentHp, 500);
+    assert.deepEqual(b.state.activeEffects, []);
+  });
+}
+
+test('malformed cards fail before selection', () => {
+  function invalid(mutate, expected) {
+    const copy = structuredClone(files);
+    mutate(copy);
+    assert.throws(() => loadLibrary(copy), expected);
+  }
+  invalid(f => { f['enemies/copy.json'] = f['enemies/Dummy.json']; }, /Duplicate ID/);
+  invalid(f => { f['enemies/Dog1.json'].Ability = 'absent'; }, /Dog1.*absent/);
+  invalid(f => { f['characters/Scel1.json'].STR = '2'; }, /Scel1.json.*STR/);
+  invalid(f => { f['abilities/GrMi.json'].Effects[0].Parameter = 'Max_HP'; }, /GrMi.json.*Parameter/);
+  invalid(f => { f['abilities/ScBa.json'].Effects[0].Parameter = 'XP'; }, /Dog1.*XP/);
+  invalid(f => { f['abilities/GrMi.json'].Effects[0].Stacks = 0; }, /Stacks/);
+  invalid(f => { f['abilities/GrMi.json'].Effects[0].Restacking = 'Combo'; }, /Restacking/);
+  invalid(f => { f['abilities/GrMi.json'].Effects[0].Duration_Unit = 'day'; }, /Duration_Unit/);
+  invalid(f => { f['abilities/ScBa.json'].Effects = []; }, /Effects/);
+  invalid(f => { f['enemies/Dummy.json'].Sprite = '../missing.png'; }, /Sprite/);
+});

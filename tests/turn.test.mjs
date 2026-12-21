@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CombatSystem } from '../src/combat/combat-system.ts';
 import { resolveSpin } from '../src/combat/spin-rules.ts';
-import { createTestBattle } from '../src/encounters/test-battle.ts';
+import { createTestBattle, testCombatants } from './library.mjs';
 
 const attack = ['ATK', 'ATK', 'ATK'];
-const stun = ['STUN', 'STUN', 'DMG'];
+const stun = ['CASKET', 'CASKET', 'DMG'];
 const blood = ['BLD', 'BLD', 'BLD'];
 
 function funded(bld = 100) {
@@ -62,7 +62,7 @@ for (const [first, second, cost] of [['wager', 'frenzy', 10], ['frenzy', 'wager'
     const result = play(battle, stun);
     assert.deepEqual(result.effects.map((effect) => effect.multiplier), [6, 2]);
     assert.equal(battle.state.stunSpinsRemaining, 6);
-    assert.equal(battle.state.player.currentHp, 6);
+    assert.equal(battle.state.player.currentHp, 7);
     assert.deepEqual(battle.turn.wager, { cost: 10, status: 'unaffordable' });
     assert.deepEqual(battle.turn.frenzy, { cost: 30, status: 'unaffordable' });
     assert.equal(play(battle, blood).effects[0].bldGain, 30);
@@ -95,10 +95,10 @@ test('Frenzy applies separated groups left to right with one history entry and o
   battle.activate('frenzy');
   const mixed = play(battle, ['ATK', 'DMG', 'ATK']);
   assert.deepEqual(mixed.effects.map(({ state }) => [state.player.currentHp, state.opponent.currentHp]),
-    [[10, 8], [8, 8], [8, 6]]);
+    [[10, 8], [9, 8], [9, 6]]);
   assert.ok(Object.isFrozen(mixed.effects) && mixed.effects.every(Object.isFrozen));
   battle.activate('frenzy');
-  const stuns = play(battle, ['STUN', 'ATK', 'STUN']);
+  const stuns = play(battle, ['CASKET', 'ATK', 'CASKET']);
   assert.equal(battle.state.stunSpinsRemaining, 2);
   battle.activate('frenzy');
   const gains = play(battle, ['XP', 'BLD', 'XP']);
@@ -124,13 +124,13 @@ test('finishes all Frenzy groups before deciding the outcome, including a double
 
 test('only accepted groups create special effects, with Wager separate from combo strength', () => {
   const calls = [];
-  const source = { scaleWithCombo: true, name: 'Ability', icon: '*' };
+  const source = { name: 'Ability', icon: '*' };
   const battle = new CombatSystem(
     { id: 'p', name: 'P', str: 2, bld: 90 },
     { id: 'o', name: 'O', atk: 1, maxHp: 10, secondaryAbility: { ...source, effects: (state, multiplier) => {
       calls.push(['ability', state.player.currentHp, multiplier]);
       return [{ ...source, id: 'hp', target: 'player', attribute: 'currentHp', value: -1,
-        frequency: 'once', duration: 1 }];
+        frequency: 'once', stacks: 1, unit: 'turn', comboStacking: false, restacking: 'Duration' }];
     } } },
     { onEnvironmental: { ...source, effects: (state, multiplier) => {
       calls.push(['env', state.player.currentHp, multiplier]);
@@ -145,7 +145,7 @@ test('only accepted groups create special effects, with Wager separate from comb
   assert.deepEqual(calls, []);
   stop(battle);
   battle.acceptSpin();
-  assert.deepEqual(calls, [['ability', 10, 3], ['env', 8, 1]]);
+  assert.deepEqual(calls, [['ability', 10, 3], ['ability', 9, 3], ['env', 8, 1], ['env', 8, 1]]);
   assert.deepEqual(battle.history[0].applications.map(({ group }) => group), [0, 0, 1, 1]);
   assert.equal(battle.history.length, 1);
 });
@@ -320,7 +320,7 @@ test('escape always leaves at least 1 HP, drains at most the available blood and
 });
 
 test('uses encounter-specific costs, windows, blood yield and escape factors', () => {
-  const p = { id: 'p', name: 'P', str: 2, bld: 20 };
+  const p = { id: 'p', name: 'P', str: 2, bld: 20, casketAbility: testCombatants.player.casketAbility };
   const o = { id: 'o', name: 'O', maxHp: 10, atk: 2 };
   const battle = new CombatSystem(p, o, {}, {
     wagerCost: 2, frenzyCost: 3, combinationSurcharge: 4, rerollCost: 1, rerollFactor: 3,

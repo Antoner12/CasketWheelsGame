@@ -8,7 +8,7 @@ export interface SpinAction {
 }
 
 const frenzyMultipliers = [1, 3, 5];
-export function isSpecial(action: SlotSymbol) {
+export function repeatsWithWager(action: SlotSymbol) {
   return action === 'ENV' || action === 'ENEMY_ABILITY';
 }
 
@@ -22,7 +22,7 @@ export function resolveSpin(symbols: SpinSymbols, { wager, frenzy }: Partial<Mod
     const reelCount = end - start;
     const base = frenzy ? frenzyMultipliers[reelCount - 1] : reelCount;
     // Special sources execute twice under Wager, with the original combo.
-    actions.push({ action, reelCount, multiplier: wager && !isSpecial(action) ? base * 2 : base });
+    actions.push({ action, reelCount, multiplier: wager && !repeatsWithWager(action) ? base * 2 : base });
     if (!frenzy) break;
     start = end;
   }

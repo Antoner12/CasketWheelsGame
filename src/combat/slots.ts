@@ -28,11 +28,11 @@ export function getSlotDistribution(
   const normal = slotWeights.normal;
   const attack = transferWeight(effectiveLuck, normal.ATK, normal.DMG, luckConfig.attack.step, luckConfig.attack.minimum);
   const ability = transferWeight(
-    effectiveLuck, normal.STUN, normal.ENEMY_ABILITY, luckConfig.ability.step, luckConfig.ability.minimum,
+    effectiveLuck, normal.CASKET, normal.ENEMY_ABILITY, luckConfig.ability.step, luckConfig.ability.minimum,
   );
   const weights = mode === 'stun' ? slotWeights.stun : {
     ATK: normal.ATK + attack,
-    STUN: normal.STUN + ability,
+    CASKET: normal.CASKET + ability,
     DMG: normal.DMG - attack,
     ENEMY_ABILITY: normal.ENEMY_ABILITY - ability,
     ENV: environmentalWeight,
