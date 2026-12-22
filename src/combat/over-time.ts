@@ -1,24 +1,38 @@
-import { attributesFor, changeAttribute, clearBonuses } from './battle-stats.ts';
+import { attributesFor, changeAttribute, clearBonuses, damageAfterDefense } from './battle-stats.ts';
 import type { Attribute, BattleStats, EffectTarget } from './battle-stats.ts';
 import type { CombatRole } from './entity.ts';
+
+import { expireShield, grantShield, spendShield } from './shield.ts';
+
+export const restackingModes = ['Duration', 'Duration+Magnitude'] as const;
+export type RelativeTarget = 'self' | 'opponent' | 'both';
+
+export function resolveTarget(caster: CombatRole, target: RelativeTarget): EffectTarget {
+  if (target === 'both') return 'both';
+  if (target === 'self') return caster;
+  return caster === 'player' ? 'opponent' : 'player';
+}
 
 export interface EffectDefinition {
   readonly id: string;
   readonly name: string;
-  readonly icon: string;
   readonly target: EffectTarget;
   readonly attribute: Attribute;
   readonly value: number;
-  readonly frequency: 'once' | 'everyTurn';
-  readonly duration: number;
+  readonly frequency: 'once' | 'everyUnit';
+  readonly stacks: number;
+  readonly unit: 'turn' | 'attack';
+  readonly comboStacking: boolean;
+  readonly restacking: typeof restackingModes[number];
   readonly infinite?: boolean;
   readonly restore?: boolean;
   readonly ignoreDef?: boolean;
 }
 
-export interface ActiveEffect extends Required<EffectDefinition> {
+export interface ActiveEffect extends Omit<Required<EffectDefinition>, 'infinite'> {
   readonly target: CombatRole;
-  readonly remaining: number;
+  /** stacks includes the permanent portion, which is never spent. */
+  readonly infiniteStacks: number;
   readonly accumulated: number;
   readonly contribution: number;
 }
@@ -28,9 +42,10 @@ export interface EffectState extends BattleStats {
 }
 
 export interface EffectEvent {
-  readonly kind: 'apply' | 'extend' | 'tick' | 'expire' | 'remove';
+  readonly kind: 'apply' | 'extend' | 'tick' | 'decay' | 'expire' | 'remove';
   readonly effect: ActiveEffect;
   readonly change: number;
+  readonly shieldChange: number;
   readonly hpChange: number;
 }
 
@@ -40,18 +55,22 @@ export interface EffectFrame<S extends EffectState> {
 }
 
 export function normalizeEffect(input: EffectDefinition): Required<EffectDefinition> {
-  if (!input.id.trim() || !Number.isSafeInteger(input.value) ||
-      !['once', 'everyTurn'].includes(input.frequency) ||
+  if (!input.id.trim() || !input.name.trim() || !Number.isSafeInteger(input.value) ||
+      !['once', 'everyUnit'].includes(input.frequency) ||
+      !['turn', 'attack'].includes(input.unit) || typeof input.comboStacking !== 'boolean' || !restackingModes.includes(input.restacking) ||
+      !Number.isSafeInteger(input.stacks) || input.stacks < 1 ||
       !['player', 'opponent', 'both'].includes(input.target) ||
       !attributesFor(input.target).includes(input.attribute)) {
-    throw new RangeError('Invalid effect ID, value or target attribute');
+    throw new RangeError('Invalid effect definition');
   }
-  const infinite = input.frequency === 'everyTurn' && !!input.infinite;
-  const restore = !infinite && !!input.restore;
-  const duration = input.frequency === 'once' && !restore ? 1 : input.duration;
-  if (!Number.isSafeInteger(duration) || duration < 1) throw new RangeError('Invalid effect duration');
   const ignoreDef = input.attribute === 'currentHp' && input.value < 0 && !!input.ignoreDef;
-  return Object.freeze({ ...input, infinite, restore, duration, ignoreDef });
+  return Object.freeze({ ...input, infinite: !!input.infinite, restore: !!input.restore, ignoreDef });
+}
+
+const limit = Number.MAX_SAFE_INTEGER;
+export function magnitude(effect: ActiveEffect) {
+  const count = effect.restacking === 'Duration+Magnitude' ? effect.stacks : 1;
+  return Math.max(-limit, Math.min(limit, effect.value * count));
 }
 
 function same(effect: ActiveEffect, id: string, target: CombatRole) {
@@ -62,47 +81,90 @@ function replace<S extends EffectState>(state: S, active: ActiveEffect[]): S {
   return Object.freeze({ ...state, activeEffects: Object.freeze(active) });
 }
 
-function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: EffectEvent['kind']) {
-  const { target, attribute, value, restore, accumulated, contribution, ignoreDef } = effect;
+function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: EffectEvent['kind'], infiniteGrant = false) {
+  const { target, attribute, restore, accumulated, contribution, ignoreDef, frequency } = effect;
   const ending = kind === 'expire' || kind === 'remove';
-  const instant = kind === 'apply' && effect.frequency === 'once';
-  const before = state[target].currentHp;
+  const instant = frequency === 'once' && !restore;
+  const previous = state[target];
+  const before = previous.currentHp;
   let change = 0;
-  if (instant || kind === 'tick' || (ending && restore && contribution !== 0)) {
-    const result = changeAttribute(state, target, attribute, ending ? -contribution : value, ignoreDef, ending);
-    state = result.state;
-    change = result.change;
-    if (!ending) {
-      effect = Object.freeze({
-        ...effect, accumulated: accumulated + change,
-        contribution: contribution + (result.contribution ?? change),
-      });
+  let delta = 0;
+  let reverting = false;
+  if (ending && restore) {
+    delta = -contribution;
+    reverting = true;
+  } else if (kind === 'tick' || (instant && kind === 'apply')) {
+    delta = magnitude(effect);
+  } else if (!ending && frequency === 'once' && restore &&
+      (kind === 'apply' || effect.restacking === 'Duration+Magnitude')) {
+    // Adjust only this modifier's share. Armor applies once to the total,
+    // never to each stack or to the reversal of a previous adjustment.
+    const raw = magnitude(effect);
+    const desired = attribute === 'currentHp' && raw < 0
+      ? -damageAfterDefense(-raw, previous, ignoreDef) : raw;
+    delta = desired - contribution;
+    if (kind === 'decay') {
+      // A capped change may already be smaller than the new target.
+      if (Math.sign(delta) === Math.sign(raw)) delta = 0;
+      reverting = true;
     }
   }
 
+  if (attribute === 'shld') {
+    let next = previous;
+    if (restore && effect.value > 0 && (ending || kind === 'decay')) {
+      next = expireShield(previous, effect.id, ending);
+    } else if (delta < 0) {
+      next = spendShield(previous, -delta);
+    } else if (delta > 0) {
+      const layered = restore && frequency === 'once' && effect.value > 0 && effect.restacking === 'Duration+Magnitude';
+      const finite = effect.stacks - effect.infiniteStacks;
+      next = grantShield(previous, delta, effect.name, effect.id, restore && effect.value > 0,
+        layered ? { size: effect.value, last: infiniteGrant ? undefined : finite } : undefined);
+    }
+    change = next.shld - previous.shld;
+    state = Object.freeze({ ...state, [target]: next });
+    if (!ending) {
+      // Only a new stack grants more shield. Damage never changes the nominal grant.
+      const nominal = restore && frequency === 'once' && effect.value > 0;
+      effect = { ...effect, accumulated: accumulated + change,
+        contribution: nominal ? magnitude(effect) : contribution + change };
+    }
+  } else if (delta) {
+    const result = changeAttribute(state, target, attribute, delta, ignoreDef || frequency === 'once' && restore, reverting);
+    state = result.state;
+    change = result.change;
+    if (!ending) {
+      effect = { ...effect, accumulated: accumulated + change, contribution: contribution + (result.contribution ?? change) };
+    }
+  }
+
+  Object.freeze(effect);
   const active = [...state.activeEffects];
   const index = active.findIndex((e) => same(e, effect.id, target));
   if (ending) active.splice(index, 1);
   else if (index >= 0) active[index] = effect;
-  else if (!instant || restore) active.push(effect);
+  else if (!instant) active.push(effect);
 
-  const event = Object.freeze({ kind, effect, change, hpChange: state[target].currentHp - before });
+  const event = Object.freeze({ kind, effect, change, shieldChange: state[target].shld - previous.shld, hpChange: state[target].currentHp - before });
   return { state: replace(state, active), event };
 }
 
-/** A single source execution. Both targets get separate lifetimes and actual changes. */
-export function applyEffects<S extends EffectState>(state: S, inputs: readonly EffectDefinition[]): EffectFrame<S> {
+/** A single source execution. Both targets have independent stack counts. */
+export function applyEffects<S extends EffectState>(state: S, inputs: readonly EffectDefinition[], multiplier = 1): EffectFrame<S> {
   const events: EffectEvent[] = [];
   for (const input of inputs) {
-    const definition = normalizeEffect(input);
+    const { infinite, ...definition } = normalizeEffect(input);
+    const amount = definition.stacks * (definition.comboStacking ? multiplier : 1);
     const targets: CombatRole[] = definition.target === 'both' ? ['player', 'opponent'] : [definition.target];
     for (const target of targets) {
       const current = state.activeEffects.find((e) => same(e, definition.id, target));
-      if (current?.infinite) continue;
-      const effect = current
-        ? { ...current, remaining: Math.min(Number.MAX_SAFE_INTEGER, current.remaining + current.duration - 1) }
-        : { ...definition, target, remaining: definition.infinite ? Infinity : definition.duration, accumulated: 0, contribution: 0 };
-      const result = run(state, Object.freeze(effect), current ? 'extend' : 'apply');
+      const stacks = Math.min(limit, (current?.stacks ?? 0) + amount);
+      const infiniteStacks = Math.min(limit, (current?.infiniteStacks ?? 0) + (infinite ? amount : 0));
+      const effect = {
+        ...(current ?? { ...definition, target, accumulated: 0, contribution: 0 }), stacks, infiniteStacks,
+      };
+      const result = run(state, effect, current ? 'extend' : 'apply', infinite);
       events.push(result.event);
       state = result.state;
     }
@@ -117,34 +179,34 @@ export function removeEffect<S extends EffectState>(state: S, id: string, target
   return Object.freeze({ state: result.state, events: Object.freeze([result.event]) });
 }
 
-/** One accepted spin. All ticks precede expiry, including the final tick of a restoring effect. */
-export function advanceEffects<S extends EffectState>(state: S, atTurnStart = state.activeEffects) {
+type Clock = { unit: 'attack'; attacker: CombatRole } | { unit: 'turn'; atStart: readonly ActiveEffect[] };
+
+/** Finish all ticks before reducing modifiers or restoring expired contributions. */
+export function advanceEffects<S extends EffectState>(state: S, clock: Clock) {
   const frames: EffectFrame<S>[] = [];
-  function step(effect: ActiveEffect, kind: 'tick' | 'expire') {
+  function step(effect: ActiveEffect, kind: EffectEvent['kind']) {
     const result = run(state, effect, kind);
     state = result.state;
     frames.push(Object.freeze({ state, events: Object.freeze([result.event]) }));
   }
+  const due = (e: ActiveEffect) => {
+    if (e.unit !== clock.unit) return false;
+    if (clock.unit === 'attack') return e.target === clock.attacker;
+    // A freshly applied Once modifier has not affected any actions yet.
+    return e.frequency === 'everyUnit' || clock.atStart.some(previous =>
+      same(previous, e.id, e.target) && previous.stacks > previous.infiniteStacks);
+  };
   for (const effect of state.activeEffects) {
-    if (effect.frequency === 'everyTurn') step(effect, 'tick');
+    if (due(effect) && effect.frequency === 'everyUnit') step(effect, 'tick');
   }
-  // Applying or extending a Once modifier replaces the frozen snapshot.
-  // Its countdown starts on the next spin, never on the application spin.
-  const expiring: ActiveEffect[] = [];
-  const active = state.activeEffects.map((effect) => {
-    if (effect.infinite || (effect.frequency === 'once' && !atTurnStart.includes(effect))) return effect;
-    if (effect.remaining === 1) {
-      expiring.push(effect);
-      return effect;
-    }
-    return Object.freeze({ ...effect, remaining: effect.remaining - 1 });
-  });
-  state = replace(state, active);
-  for (const effect of expiring) step(effect, 'expire');
+  for (const effect of state.activeEffects) {
+    if (!due(effect) || effect.stacks === effect.infiniteStacks) continue;
+    if (effect.stacks === 1) step(effect, 'expire');
+    else step({ ...effect, stacks: effect.stacks - 1 }, 'decay');
+  }
   return { state, frames: Object.freeze(frames) };
 }
 
-// Ending the encounter drops stat bonuses, never rewinds HP, XP or blood.
 export function clearEffects<S extends EffectState>(state: S): S {
   return clearBonuses(replace(state, []));
 }

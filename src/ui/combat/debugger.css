@@ -106,6 +106,7 @@
 
 .debugger-stats__fields input,
 .effect-editor select,
+.effect-editor input[type="text"],
 .effect-editor input[type="number"] {
   min-inline-size: 0;
   inline-size: 100%;
@@ -402,6 +403,28 @@
   gap: 8px;
 }
 
+.effect-editor__stacking {
+  grid-column: span 2;
+}
+
+@container (min-width: 431px) {
+  .effect-editor label:has([name="effectName"]) {
+    grid-column: span 2;
+  }
+}
+
+.effect-buttons {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.shield-list {
+  overflow-wrap: anywhere;
+  font-size: 0.81rem;
+}
+
 .effect-editor label {
   display: grid;
   gap: 3px;
@@ -479,6 +502,15 @@
   font-size: 0.8125rem;
 }
 
+.effect-editor [data-queue] li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.effect-editor [data-queue] button {
+  grid-row: 1;
+}
+
 .effect-editor__list button {
   grid-row: 1 / 3;
   grid-column: 2;
@@ -489,14 +521,10 @@
   .effect-editor__fields {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .effect-editor__fields button {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (pointer: coarse) {
-  .effect-editor :is(.menu-button, select, input[type="number"], .effect-editor__check) {
+  .effect-editor :is(.menu-button, select, input[type="number"], input[type="text"], .effect-editor__check) {
     min-block-size: 44px;
   }
 }

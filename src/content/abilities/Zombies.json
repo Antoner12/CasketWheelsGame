@@ -1,0 +1,22 @@
+{
+  "ID": "Zombies",
+  "Name": "Потревоженные зомби",
+  "Type": "SMP",
+  "Icon": "🧟",
+  "Effects": [
+    {
+      "Name": "Потревоженные зомби",
+      "Target": "both",
+      "Parameter": "HP",
+      "Value": -2,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": true,
+      "Combo_Stacking": false,
+      "Restacking": "Duration"
+    }
+  ]
+}

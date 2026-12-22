@@ -1,0 +1,10 @@
+{
+  "ID": "Dummy Weapon",
+  "Name": "Оружие",
+  "Category": "Оружие",
+  "Stat": "ATK",
+  "Stat_gain": 5,
+  "Sprite": null,
+  "Ability": null,
+  "Flavor_Text": "Оружие даёт +Атаку"
+}

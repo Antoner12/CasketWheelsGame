@@ -1,0 +1,11 @@
+{
+  "ID": "Old_casket",
+  "Name": "Старый гроб",
+  "STR": 0,
+  "DEF": 0,
+  "LCK": 1,
+  "Sprite": "CasketDummy.png",
+  "Ability": "Stun",
+  "Special_Name": null,
+  "Flavor_Text": "Ездит — уже повезло"
+}

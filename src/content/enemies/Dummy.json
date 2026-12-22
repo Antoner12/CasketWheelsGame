@@ -1,0 +1,12 @@
+{
+  "ID": "Dummy",
+  "Name": "Дамми Враг",
+  "Max_HP": 10,
+  "ATK": 2,
+  "DEF": 0,
+  "LCK": 1,
+  "Sprite": "Enemy_entity1.png",
+  "Ability": "GrMi",
+  "Tvor_Name": "Дамми Врагом",
+  "Flavor_Text": "Тестовый дурашка"
+}

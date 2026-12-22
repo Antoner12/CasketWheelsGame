@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { CombatSystem } from '../combat/combat-system';
-import type { CombatLocation, CombatOpponentInit } from '../combat/combat-system';
-import type { PlayerEntityInit } from '../combat/entity';
+import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../combat/combat-system';
 import { spin } from '../combat/slots';
 import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
@@ -13,7 +12,7 @@ import { mountCombatView } from '../ui/combat/view';
 import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
-  participants: { player: PlayerEntityInit; opponent: CombatOpponentInit };
+  participants: { player: CombatPlayerInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
   sprites: CombatSprites;
@@ -46,7 +45,8 @@ export class CombatScene extends Phaser.Scene {
     if (!host) throw new Error('Missing combat host');
 
     const { sprites, landscape, debug } = this.encounter;
-    const faces = encounterFaces(this.encounter.participants.opponent.secondaryAbility, this.encounter.location?.onEnvironmental);
+    const { player, opponent } = this.encounter.participants;
+    const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental);
     this.view = mountCombatView(host, this.combat.state, sprites, faces, {
       spin: () => { void this.roll('spin'); },
       reroll: () => { void this.roll('reroll'); },
@@ -80,8 +80,8 @@ export class CombatScene extends Phaser.Scene {
           this.combat.updateOpponent({ [key]: value });
           this.renderCombat();
         },
-        applyEffect: (definition) => {
-          const events = this.combat.applyEffect(definition);
+        applyEffect: (definitions) => {
+          const events = this.combat.applyEffectSet(definitions);
           this.renderCombat();
           if (events) this.view.showEdits(events);
         },

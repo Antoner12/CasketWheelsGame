@@ -1,7 +1,7 @@
 export const slotWeights = {
   normal: {
     ATK: 300,
-    STUN: 50,
+    CASKET: 50,
     DMG: 300,
     ENEMY_ABILITY: 50,
     ENV: 50,
@@ -14,7 +14,7 @@ export const slotWeights = {
 } as const;
 
 export const luckConfig = {
-  attack: { step: 10, minimum: 200 },
+  attack: { step: 10, minimum: 150 },
   ability: { step: 5, minimum: 25 },
 } as const;
 

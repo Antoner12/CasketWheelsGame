@@ -1,0 +1,10 @@
+{
+  "ID": "Dummy Charm",
+  "Name": "Амулет удачи",
+  "Category": "Амулет",
+  "Stat": "LCK",
+  "Stat_gain": 5,
+  "Sprite": null,
+  "Ability": null,
+  "Flavor_Text": "Амулет даёт всё, что хочешь"
+}

@@ -7,11 +7,11 @@ import type {
   PlayerEntityInit,
   PlayerStatEdit,
 } from './entity.ts';
-import { damageAfterDefense, editStats, initialStats } from './battle-stats.ts';
+import { takeDamage, editStats, initialStats } from './battle-stats.ts';
 import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
-import { resolveSpin } from './spin-rules.ts';
+import { repeatsWithWager, resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
 import { slotWeights, symbolsByMode } from './symbols.ts';
 import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
@@ -26,6 +26,9 @@ export interface CombatState extends EffectState {
 }
 
 export interface SpinEffect extends SpinAction {
+  readonly afterAttack: readonly EffectFrame<CombatState>[];
+  readonly stunSpins: number;
+  readonly shieldChange: number;
   readonly hpChange: number;
   readonly targetId: string | null;
   readonly xpGain: number;
@@ -56,15 +59,26 @@ export interface EscapePenalty {
 
 interface HpEffect {
   readonly role: CombatRole;
-  readonly change: number;
+  readonly damage: number;
 }
 
 export interface SpecialAction {
   readonly name: string;
   readonly icon: string;
   readonly message?: string;
-  readonly scaleWithCombo: boolean;
   readonly effects: (state: CombatState, multiplier: number) => readonly EffectDefinition[];
+}
+
+export interface StunAction {
+  readonly mechanic: 'stun';
+  readonly name: string;
+  readonly icon: string;
+  readonly scaleWithCombo: boolean;
+  readonly duration: number;
+}
+
+export interface CombatPlayerInit extends PlayerEntityInit {
+  readonly casketAbility?: StunAction | SpecialAction;
 }
 
 export interface CombatOpponentInit extends OpponentEntityInit {
@@ -91,13 +105,10 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
   return 'ongoing';
 }
 
-function attackDamage(atk: number, multiplier: number, def: number): number {
-  return damageAfterDefense(atk * multiplier, def);
-}
-
 export class CombatSystem {
   private readonly initialState: CombatState;
   private readonly environmentalWeight: number;
+  private readonly casketAbility?: CombatPlayerInit['casketAbility'];
   private readonly enemyAbility?: SpecialAction;
   private readonly environmentalEvent?: SpecialAction;
   private readonly rules: TurnRules;
@@ -107,7 +118,7 @@ export class CombatSystem {
   private pending: SpinSymbols | null = null;
 
   constructor(
-    player: PlayerEntityInit,
+    player: CombatPlayerInit,
     opponent: CombatOpponentInit,
     location: CombatLocation = {},
     rules: Partial<TurnRules> = {},
@@ -131,6 +142,7 @@ export class CombatSystem {
     if (!Number.isSafeInteger(this.environmentalWeight) || this.environmentalWeight < 0) {
       throw new RangeError('Environmental weight must be a nonnegative integer');
     }
+    this.casketAbility = player.casketAbility;
     this.enemyAbility = opponent.secondaryAbility;
     this.environmentalEvent = location.onEnvironmental;
   }
@@ -162,7 +174,8 @@ export class CombatSystem {
 
   get escapePenalty(): EscapePenalty {
     const { player, opponent } = this.state;
-    const damage = attackDamage(opponent.atk, this.rules.escapeDamageMultiplier, player.def);
+    const hit = takeDamage(this.state, 'player', opponent.atk * this.rules.escapeDamageMultiplier);
+    const damage = player.currentHp - hit.state.player.currentHp;
     return {
       hpLoss: Math.min(damage, Math.max(0, player.currentHp - 1)),
       bldLoss: Math.min(opponent.atk * this.rules.escapeBloodMultiplier, player.bld),
@@ -210,26 +223,24 @@ export class CombatSystem {
     for (const action of resolveSpin(symbols, this.turnState)) {
       const effect = this.applyAction(state, action);
       effects.push(effect);
-      state = effect.state;
+      state = effect.afterAttack.at(-1)?.state ?? effect.state;
     }
 
-    // Queue new effects after every symbol group, so even a later Frenzy hit
-    // uses the defenses in force at the start of this spin.
+    // New abilities cannot affect attack groups that have already resolved.
     const applications: SpecialFrame[] = [];
     for (const [group, { action, multiplier }] of effects.entries()) {
-      const source = action === 'ENV' ? this.environmentalEvent
-        : action === 'ENEMY_ABILITY' ? this.enemyAbility : undefined;
+      const source = this.effectSource(action);
       if (!source) continue;
-      const inputs = source.effects(state, source.scaleWithCombo ? multiplier : 1);
       const { name, icon, message = name } = source;
-      for (let i = 0; i < (this.turnState.wager ? 2 : 1); i++) {
-        const frame = applyEffects(state, inputs);
+      const repeats = this.turnState.wager && repeatsWithWager(action) ? 2 : 1;
+      for (let i = 0; i < repeats; i++) {
+        const frame = applyEffects(state, source.effects(state, multiplier), multiplier);
         applications.push(Object.freeze({ group, name, icon, message, ...frame }));
         state = frame.state;
       }
     }
 
-    const phase = advanceEffects(state, this.state.activeEffects);
+    const phase = advanceEffects(state, { unit: 'turn', atStart: this.state.activeEffects });
     const stunSpinsRemaining = state.stunSpinsRemaining - (this.slotMode === 'stun' ? 1 : 0);
     this.currentState = this.checkOutcome(Object.freeze({ ...phase.state, stunSpinsRemaining }));
     const result = Object.freeze({
@@ -238,6 +249,12 @@ export class CombatSystem {
     });
     this.recentSpins = Object.freeze([...this.recentSpins, result].slice(-SPIN_HISTORY_LIMIT));
     return result;
+  }
+
+  private effectSource(action: SlotSymbol): SpecialAction | undefined {
+    if (action === 'ENV') return this.environmentalEvent;
+    if (action === 'ENEMY_ABILITY') return this.enemyAbility;
+    if (action === 'CASKET' && this.casketAbility && 'effects' in this.casketAbility) return this.casketAbility;
   }
 
   escape(): EscapePenalty | null {
@@ -288,8 +305,12 @@ export class CombatSystem {
   }
 
   applyEffect(definition: EffectDefinition) {
+    return this.applyEffectSet([definition]);
+  }
+
+  applyEffectSet(definitions: readonly EffectDefinition[]) {
     if (!this.turn.canStart) return null;
-    const frame = applyEffects(this.state, [definition]);
+    const frame = applyEffects(this.state, definitions);
     this.updateParticipants(frame.state);
     return frame.events;
   }
@@ -343,23 +364,26 @@ export class CombatSystem {
 
   private applyAction(state: CombatState, action: SpinAction): SpinEffect {
     const { hp, stunSpins = 0, xpGain = 0, bldGain = 0 } = this.resolveAction(state, action);
-    const next = { ...state, stunSpinsRemaining: state.stunSpinsRemaining + stunSpins };
+    let next = { ...state, stunSpinsRemaining: state.stunSpinsRemaining + stunSpins };
     let hpChange = 0;
     let targetId: string | null = null;
 
     if (hp) {
       const target = next[hp.role];
-      const nextHp = target.currentHp + hp.change;
-      if (hp.role === 'player') next.player = withHp(next.player, nextHp);
-      else next.opponent = withHp(next.opponent, nextHp);
-      hpChange = next[hp.role].currentHp - target.currentHp;
+      const hit = takeDamage(next, hp.role, hp.damage);
+      next = hit.state;
+      hpChange = hit.change;
       targetId = target.id;
     }
     if (xpGain || bldGain) {
       next.player = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
     }
+    const afterAttack = hp ? advanceEffects(Object.freeze(next), {
+      unit: 'attack', attacker: hp.role === 'player' ? 'opponent' : 'player',
+    }).frames : Object.freeze([]);
     return Object.freeze({
-      ...action, hpChange, targetId,
+      ...action, stunSpins, hpChange, targetId, afterAttack,
+      shieldChange: hp ? next[hp.role].shld - state[hp.role].shld : 0,
       xpGain: next.player.xp - state.player.xp,
       bldGain: next.player.bld - state.player.bld,
       state: Object.freeze(next),
@@ -372,12 +396,17 @@ export class CombatSystem {
       case 'ATK':
       case 'POWER_ATK': {
         const atk = player.atk + (action === 'POWER_ATK' ? 1 : 0);
-        return { hp: { role: 'opponent', change: -attackDamage(atk, multiplier, opponent.def) } };
+        return { hp: { role: 'opponent', damage: atk * multiplier } };
       }
       case 'DMG':
-        return { hp: { role: 'player', change: -attackDamage(opponent.atk, multiplier, player.def) } };
-      case 'STUN':
-        return { stunSpins: multiplier };
+        return { hp: { role: 'player', damage: opponent.atk * multiplier } };
+      case 'CASKET': {
+        const ability = this.casketAbility;
+        if (ability && 'mechanic' in ability && ability.mechanic === 'stun') {
+          return { stunSpins: ability.duration * (ability.scaleWithCombo ? multiplier : 1) };
+        }
+        return {};
+      }
       case 'XP':
         return { xpGain: multiplier };
       case 'BLD':
