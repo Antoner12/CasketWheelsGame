@@ -1,5 +1,6 @@
 import type { CombatEntity, CombatRole } from '../../combat/entity';
 
+export type CombatSprites = Record<CombatRole | 'casket', string>;
 export function createCasket(portrait: string) {
   const stage = document.createElement('div');
   stage.className = 'combat-casket';

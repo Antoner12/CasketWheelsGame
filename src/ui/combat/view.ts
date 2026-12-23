@@ -7,12 +7,13 @@ import type { EffectEvent } from '../../combat/over-time';
 import { describeApplication, describeTick } from './effect-labels';
 import type { SymbolFaces } from './reels';
 import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
-import { populateArena } from './fighter';
+import { populateArena, type CombatSprites } from './fighter';
 import { playStunCharge, recoverFromStun } from './stun';
 import { createReels, symbolFaces } from './reels';
 import './style.css';
+import { createBattleMenu, type BattleInfo } from './battle-menu';
 
-export type CombatSprites = Record<CombatRole | 'casket', string>;
+export type { CombatSprites } from './fighter';
 
 function stunTurns(state: CombatState): number {
   return state.status === 'ongoing' ? state.stunSpinsRemaining : 0;
@@ -56,6 +57,7 @@ export function mountCombatView(
   sprites: CombatSprites,
   faces: SymbolFaces,
   actions: TurnActions,
+  info: BattleInfo,
   landscape?: string,
 ) {
   const screen = document.createElement('section');
@@ -106,7 +108,7 @@ export function mountCombatView(
   const reels = createReels(faces);
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
   machine.append(reels.element, controls.abilities, controls.spin);
-  screen.append(controls.escape);
+  const menu = createBattleMenu(screen, arena, sprites, info, actions.escape);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
   let debugFeedback: AbortController | undefined;
@@ -150,7 +152,8 @@ export function mountCombatView(
   return {
     render(state: CombatState, turn: TurnInfo, penalty: EscapePenalty) {
       debugFeedback?.abort();
-      controls.render(turn, state, penalty);
+      controls.render(turn, state);
+      menu.render(state, turn, penalty);
       renderStats(state);
       if (turn.phase === 'applying' || turn.phase === 'overTime') return;
       opponent.setStun(stunTurns(state));
@@ -187,6 +190,17 @@ export function mountCombatView(
       }
     },
     roll: reels.roll,
+    async rollEscape(...args: Parameters<typeof reels.escape>) {
+      const workspace = screen.closest<HTMLElement>('.game-workspace') ?? screen;
+      workspace.inert = true;
+      controls.spin.disabled = true;
+      machine.scrollIntoView({ block: 'nearest' });
+      try {
+        await reels.escape(...args);
+      } finally {
+        workspace.inert = false;
+      }
+    },
     async showEffects(
       history: readonly SpinResult[],
       state: CombatState,
@@ -260,6 +274,7 @@ export function mountCombatView(
     },
     remove() {
       debugFeedback?.abort();
+      menu.remove();
       titleObserver.disconnect();
       screen.remove();
     },

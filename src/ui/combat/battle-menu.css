@@ -1,0 +1,61 @@
+.battle-menu {
+  display: flex;
+  gap: 9px;
+  margin-top: auto;
+}
+.battle-menu > :last-child { margin-left: auto; }
+.combat-screen .battle-icon {
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  font-size: 1.45rem;
+  transition: transform 90ms, box-shadow 90ms;
+}
+.battle-icon:active { transform: translateY(3px); box-shadow: none; }
+body:has(.battle-window[open]) { overflow: hidden; }
+.battle-window {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: auto 0;
+  padding: 16px;
+  max-width: 100vw;
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--lcd-dark);
+  background: var(--lcd-light);
+  border: 2px solid;
+  text-align: center;
+}
+.battle-window::backdrop { background: rgb(23 37 27 / 62%); }
+.battle-window h2 { font-size: 1.2rem; margin: 0; }
+.battle-window p { margin: 6px 0; font-weight: 600; }
+.battle-window .battle-icon { position: absolute; left: 10px; top: 10px; }
+.escape-window[open] {
+  display: grid;
+  align-content: center;
+  inset-block-end: auto;
+  margin: 0;
+  padding: 6px 8px 10px;
+}
+.escape-window p { font-size: clamp(.78rem, 3.8vw, .95rem); }
+.escape-window > div { display: flex; gap: 10px; margin: 6px 8% 0; }
+.profile-art { display: flex; justify-content: center; align-items: end; padding: 10px 0 14px; }
+.profile-art img { width: 96px; height: 96px; object-fit: contain; image-rendering: pixelated; }
+.profile-art img:first-child:not(:only-child) { width: 88px; height: 88px; margin: 0 -20px 20px 0; }
+.battle-profile dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--lcd-medium-dark);
+  border: 1px solid var(--lcd-medium-dark);
+  font-variant-numeric: tabular-nums;
+}
+.battle-profile dl > div { padding: 9px 2px; background: var(--lcd-light); }
+.battle-profile dt { color: var(--lcd-medium-dark); font-size: .78rem; font-weight: 700; }
+.battle-profile dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.battle-profile strong { font-weight: 850; }
+.profile-skill { padding: 8px; text-align: left; font-weight: 650; border-top: 1px dashed var(--lcd-medium-dark); }
+.battle-profile .enemy-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.enemy-stats > div { grid-column: span 2; }
+.enemy-stats > div:nth-child(n+4) { grid-column: span 3; }

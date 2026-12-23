@@ -35,7 +35,11 @@ export function encounterFaces(casket?: StunAction | SpecialAction, enemy?: Spec
   };
 }
 
-function createFace(faces: SymbolFaces, symbol?: SlotSymbol): HTMLSpanElement {
+// Escape is visual only and never belongs to the combat symbol pool.
+type DisplaySymbol = SlotSymbol | 'escape';
+type DisplayFaces = Record<DisplaySymbol, SymbolFace>;
+
+function createFace(faces: DisplayFaces, symbol?: DisplaySymbol): HTMLSpanElement {
   const face = document.createElement('span');
   face.className = 'reel-face';
 
@@ -44,7 +48,7 @@ function createFace(faces: SymbolFaces, symbol?: SlotSymbol): HTMLSpanElement {
   glyph.textContent = symbol ? faces[symbol].glyph : '—';
   face.append(glyph);
 
-  if (symbol) {
+  if (symbol && faces[symbol].code) {
     const code = document.createElement('span');
     code.className = 'reel-face__code';
     code.textContent = faces[symbol].code;
@@ -54,11 +58,11 @@ function createFace(faces: SymbolFaces, symbol?: SlotSymbol): HTMLSpanElement {
   return face;
 }
 
-function createReel(index: number, faces: SymbolFaces) {
+function createReel(index: number, faces: DisplayFaces) {
   const element = document.createElement('li');
   element.className = 'reel';
 
-  function show(symbol?: SlotSymbol) {
+  function show(symbol?: DisplaySymbol) {
     element.replaceChildren(createFace(faces, symbol));
     element.setAttribute('aria-label', symbol
       ? `Барабан ${index + 1}: ${faces[symbol].label}`
@@ -74,7 +78,7 @@ function createReel(index: number, faces: SymbolFaces) {
       show();
     },
 
-    async roll(symbol: SlotSymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
+    async roll(symbol: DisplaySymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
       element.classList.remove('reel--matched', 'reel--active');
       element.setAttribute('aria-label', `Барабан ${index + 1}: вращение`);
 
@@ -105,7 +109,8 @@ export function createReels(faces: SymbolFaces) {
   element.className = 'combat-reels';
   element.setAttribute('aria-label', 'Барабаны');
 
-  const reels = [0, 1, 2].map((i) => createReel(i, faces));
+  const display = { ...faces, escape: { glyph: '🏃', label: 'Побег', code: '' } };
+  const reels = [0, 1, 2].map((i) => createReel(i, display));
   element.append(...reels.map((reel) => reel.element));
 
   return {
@@ -116,6 +121,9 @@ export function createReels(faces: SymbolFaces) {
         element.classList.toggle('reel--matched', index < start + count);
         element.classList.toggle('reel--active', index >= start && index < start + count);
       });
+    },
+    async escape(cycle: readonly SlotSymbol[], signal: AbortSignal) {
+      await Promise.all(reels.map(reel => reel.roll('escape', cycle, signal)));
     },
     async roll(symbols: SpinSymbols, cycle: readonly SlotSymbol[], signal: AbortSignal, onSecond: () => void) {
       await Promise.all(reels.map(async (reel, index) => {

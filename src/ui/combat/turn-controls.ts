@@ -1,8 +1,7 @@
 import { effectIcon } from './effect-labels';
-import type { CombatState, EscapePenalty } from '../../combat/combat-system';
+import type { CombatState } from '../../combat/combat-system';
 import type { Modifier, TurnInfo } from '../../combat/turn';
 import { createButton } from '../button';
-import { lossText } from './feedback';
 
 export interface TurnActions {
   spin: () => void;
@@ -65,15 +64,9 @@ export function createTurnControls(actions: TurnActions) {
 
   const spin = createButton({ label: 'Крутить', style: 'primary' });
   spin.classList.add('spin-button');
-  const escape = createButton({ label: '', onPress: actions.escape });
-  const escapeLabel = document.createTextNode('Сбежать');
-  escape.classList.add('escape-button');
-  const penalty = document.createElement('span');
-  escape.append(escapeLabel, penalty);
-
   return {
-    tray, enemyTray, abilities, spin, escape,
-    render(turn: TurnInfo, { status, activeEffects }: CombatState, losses: EscapePenalty) {
+    tray, enemyTray, abilities, spin,
+    render(turn: TurnInfo, { status, activeEffects }: CombatState) {
       if (displayed !== activeEffects) {
         displayed = activeEffects;
         tray.replaceChildren(wager.badge, frenzy.badge);
@@ -92,13 +85,7 @@ export function createTurnControls(actions: TurnActions) {
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);
       spin.classList.toggle('spin-button--awaiting', turn.phase === 'awaiting');
-      escape.disabled = !turn.canStart;
-      if (turn.canStart) {
-        penalty.textContent = `${lossText(losses.hpLoss, 'HP')} · ${lossText(losses.bldLoss, 'BLD')}`;
-      }
-      escape.hidden = status === 'victory' || status === 'defeat';
-      escape.classList.toggle('escape-button--escaped', status === 'escape');
-      escapeLabel.textContent = status === 'escape' ? 'Потери при побеге' : 'Сбежать';
+      if (status === 'escape') spin.textContent = 'Вы сбежали';
     },
   };
 }

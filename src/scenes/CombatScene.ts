@@ -11,6 +11,7 @@ import { wait } from '../ui/combat/animation';
 import { encounterFaces } from '../ui/combat/reels';
 import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
+import type { CasketInfo } from '../ui/combat/battle-menu';
 import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
@@ -18,6 +19,7 @@ export interface CombatSceneData {
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
   sprites: CombatSprites;
+  casket: CasketInfo;
   landscape?: string;
   debug?: {
     returnScene: string;
@@ -56,6 +58,11 @@ export class CombatScene extends Phaser.Scene {
         if (this.combat.activate(modifier)) this.renderCombat();
       },
       escape: () => { void this.escape(); },
+    }, {
+      casket: this.encounter.casket,
+      characterSkill: player.characterAbility?.name,
+      casketSkill: player.casketAbility?.name,
+      enemySkill: opponent.secondaryAbility?.name,
     }, landscape);
 
     if (debug) {
@@ -168,10 +175,18 @@ export class CombatScene extends Phaser.Scene {
   }
 
   private async escape() {
-    const penalty = this.combat.escape();
-    if (!penalty) return;
+    if (!this.combat.turn.canStart || this.playback) return;
     this.playback = new AbortController();
     const { signal } = this.playback;
+    const cycle = this.combat.slotDistribution.entries.map(entry => entry.symbol);
+    await this.view.rollEscape(cycle, signal);
+    if (signal.aborted) return;
+    const penalty = this.combat.escape();
+    if (!penalty) {
+      this.playback = null;
+      this.renderCombat();
+      return;
+    }
     this.renderCombat();
     await this.view.showEscape(penalty, signal);
     await this.finishTurn(signal);

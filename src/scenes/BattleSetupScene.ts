@@ -27,6 +27,7 @@ export class BattleSetupScene extends Phaser.Scene {
           participants: battle.participants,
           location: battle.location,
           sprites: battle.sprites,
+          casket: battle.casket,
           landscape: battle.landscape,
           debug: {
             returnScene: sceneKeys.debugMenu,
