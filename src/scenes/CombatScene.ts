@@ -4,6 +4,8 @@ import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../co
 import { spin } from '../combat/slots';
 import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
+import { library } from '../content';
+import { resolveAbility } from '../encounters/test-battle';
 import { sceneKeys } from '../config';
 import { wait } from '../ui/combat/animation';
 import { encounterFaces } from '../ui/combat/reels';
@@ -66,7 +68,24 @@ export class CombatScene extends Phaser.Scene {
           this.cancelPlayback();
           this.scene.start(debug.returnScene);
         },
-        restart: (keepStats) => this.restartBattle(keepStats),
+        restart: (keepStats) => {
+          this.cancelPlayback();
+          if (!keepStats) return this.scene.start(sceneKeys.setup);
+          this.combat.restart({ keepStats });
+          this.view.reset();
+          this.renderCombat();
+        },
+        abilities: [...library.abilities.values()],
+        cast: (id, caster) => {
+          const ability = resolveAbility(library, id, caster);
+          if (!ability || ('mechanic' in ability && caster !== 'player')) return;
+          const events = this.combat.castAbility(ability);
+          this.renderCombat();
+          if (events?.length) this.view.showEdits(events);
+        },
+        forceModifier: (modifier) => {
+          if (this.combat.forceModifier(modifier)) this.renderCombat();
+        },
         restore: (role) => {
           const restored = this.combat.restoreHealth(role);
           this.renderCombat();
@@ -112,13 +131,6 @@ export class CombatScene extends Phaser.Scene {
   private cancelPlayback() {
     this.playback?.abort();
     this.playback = null;
-  }
-
-  private restartBattle(keepStats: boolean) {
-    this.cancelPlayback();
-    this.combat.restart({ keepStats });
-    this.view.reset();
-    this.renderCombat();
   }
 
   private async roll(action: 'spin' | 'reroll', forced?: SpinSymbols) {

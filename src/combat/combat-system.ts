@@ -190,6 +190,21 @@ export class CombatSystem {
     return true;
   }
 
+  forceModifier(modifier: Modifier): boolean {
+    if (!this.turn.canStart || this.turnState[modifier]) return false;
+    this.turnState = { ...this.turnState, [modifier]: true };
+    return true;
+  }
+
+  castAbility(ability: SpecialAction | StunAction) {
+    if (!this.turn.canStart) return null;
+    if ('effects' in ability) return this.applyEffectSet(ability.effects(this.state, 1));
+    this.currentState = Object.freeze({
+      ...this.state, stunSpinsRemaining: this.state.stunSpinsRemaining + ability.duration,
+    });
+    return [];
+  }
+
   startSpin(symbols: SpinSymbols): boolean {
     if (!this.turn.canStart) return false;
     this.queueRoll(symbols);

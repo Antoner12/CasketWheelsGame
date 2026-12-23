@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readdirSync } from 'node:fs';
 import { CombatSystem } from '../src/combat/combat-system.ts';
 import { loadLibrary } from '../src/content/library.ts';
-import { combinePlayer, testBattle } from '../src/encounters/test-battle.ts';
+import { combinePlayer, resolveAbility, testBattle } from '../src/encounters/test-battle.ts';
 import { createTestBattle, files, library } from './library.mjs';
 
 function play(battle, action, modifiers = []) {
@@ -212,4 +212,35 @@ test('AtkBoost adds two attack and extends duration without increasing magnitude
   for (let i = 0; i < 5; i++) play(b, 'ATK');
   assert.equal(b.state.player.atk, 2);
   assert.deepEqual(b.state.activeEffects, []);
+});
+
+test('debug modifiers are free, share turn locks and clear after one spin', () => {
+  const b = createTestBattle('ElderScel');
+  for (const key of ['wager', 'frenzy']) {
+    assert.equal(b.activate(key), false);
+    assert.ok(b.forceModifier(key));
+    assert.equal(b.turn[key].status, 'active');
+    assert.equal(b.forceModifier(key), false);
+  }
+  assert.equal(b.state.player.bld, 0);
+  play(b, 'ENEMY_ABILITY');
+  assert.equal(b.turn.wager.status, 'unaffordable');
+  assert.equal(b.turn.frenzy.status, 'unaffordable');
+});
+
+test('direct casts use the selected caster and do not consume a turn', () => {
+  const b = createTestBattle();
+  for (const role of ['player', 'opponent']) {
+    b.castAbility(resolveAbility(library, 'GhostShld', role));
+    assert.equal(b.state[role].shld, 3);
+  }
+  b.castAbility(resolveAbility(library, 'LifeStrike', 'opponent'));
+  assert.equal(b.state.player.shld, 0);
+  assert.equal(b.state.activeEffects[0].target, 'opponent');
+  assert.equal(b.state.activeEffects[0].stacks, 2);
+  b.castAbility(resolveAbility(library, 'Stun', 'player'));
+  assert.equal(b.slotMode, 'stun');
+  assert.ok(b.startSpin(['XP', 'XP', 'XP']));
+  assert.equal(b.forceModifier('wager'), false);
+  assert.equal(b.castAbility(resolveAbility(library, 'GhostShld', 'player')), null);
 });

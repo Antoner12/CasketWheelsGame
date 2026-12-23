@@ -2,7 +2,7 @@ import type { CombatState } from '../../combat/combat-system';
 import { MAX_STRENGTH } from '../../combat/entity';
 import type { CombatRole, OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
 import { forceSpin } from '../../combat/forced-spin';
-import type { TurnInfo, TurnPhase } from '../../combat/turn';
+import type { Modifier, TurnInfo, TurnPhase } from '../../combat/turn';
 import type { SlotDistribution } from '../../combat/slots';
 import { symbolsByMode } from '../../combat/symbols';
 import type { SlotMode, SpinSymbols } from '../../combat/symbols';
@@ -12,7 +12,10 @@ import type { EffectActions } from './effect-editor';
 import type { SymbolFaces } from './reels';
 import './debugger.css';
 
-interface DebuggerActions extends EffectActions {
+import { createAbilityPicker, type AbilityActions } from './ability-picker';
+
+interface DebuggerActions extends EffectActions, AbilityActions {
+  forceModifier: (modifier: Modifier) => void;
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
@@ -202,7 +205,7 @@ function createBattleControls(actions: DebuggerActions) {
   const healPlayer = createButton({ label: actions.playerHealLabel, onPress: () => actions.restore('player') });
   const healOpponent = createButton({ label: 'Вылечить врага', onPress: () => actions.restore('opponent') });
   const restartKeepingStats = createButton({
-    label: 'Перезапустить бой (без сброса stats)',
+    label: 'Перезапустить бой (без сброса статов)',
     onPress: () => actions.restart(true),
   });
   restartKeepingStats.classList.add('debugger-controls__wide');
@@ -212,13 +215,13 @@ function createBattleControls(actions: DebuggerActions) {
   element.append(
     createButton({ label: 'Выйти', onPress: actions.exit }),
     createButton({ label: 'Перезапустить бой', onPress: () => actions.restart(false) }),
-    healPlayer,
-    healOpponent,
+
     restartKeepingStats,
   );
 
   return {
     element,
+    healPlayer, healOpponent,
     setBusy(busy: boolean) {
       healPlayer.disabled = busy;
       healOpponent.disabled = busy;
@@ -234,25 +237,25 @@ export function mountCombatDebugger(
   element.setAttribute('aria-labelledby', 'combat-debugger-title');
   element.innerHTML = `
     <header>
-      <h2 id="combat-debugger-title">Combat Debugger</h2>
+      <h2 id="combat-debugger-title">Дебаггер</h2>
       <dl class="debugger-turn">
         <div><dt>Фаза хода</dt><dd data-metric="phase"></dd></div>
-        <div><dt>Ставка</dt><dd data-metric="wager"></dd></div>
-        <div><dt>Ярость</dt><dd data-metric="frenzy"></dd></div>
+        <div class="debug-modifier"><dt>Ставка</dt><dd><button aria-label="Ставка" data-metric="wager"></button></dd></div>
+        <div class="debug-modifier"><dt>Ярость</dt><dd><button aria-label="Ярость" data-metric="frenzy"></button></dd></div>
         <div><dt>Реролл</dt><dd data-metric="rerolls"></dd></div>
         <div><dt>Следующий</dt><dd data-metric="cost"></dd></div>
       </dl>
+      <div class="debug-tabs" role="tablist" aria-label="Инструменты боя"></div>
     </header>
     <div class="debugger-content">
-      <section aria-labelledby="debugger-stats-title">
-        <h3 id="debugger-stats-title">Редактор статов</h3>
+      <section id="stats-panel">
+
         <div class="debugger-columns debugger-stats-group"></div>
       </section>
-      <section aria-labelledby="debugger-force-title">
+      <section id="spins-panel">
         <h3 id="debugger-force-title">Принудительные спины</h3>
         <div class="debugger-forces-group"></div>
-      </section>
-      <section aria-labelledby="debugger-monitor-title">
+
         <h3 id="debugger-monitor-title">Вероятность слотов</h3>
         <dl class="debugger-metrics">
           <div><dt>LCK игрока</dt><dd data-metric="player-luck"></dd></div>
@@ -266,10 +269,44 @@ export function mountCombatDebugger(
           <tbody></tbody>
         </table>
       </section>
-    </div>
-    <section class="debugger-battle-controls" aria-labelledby="debugger-controls-title">
-      <h3 id="debugger-controls-title">Управление боем</h3>
-    </section>`;
+      <section id="smp-panel"></section>
+      <section id="battle-panel"></section>
+    </div>`;
+
+  const content = element.querySelector<HTMLElement>('.debugger-content')!;
+  const tabs = element.querySelector('.debug-tabs')!;
+  const panels = Array.from(content.querySelectorAll<HTMLElement>(':scope > section'));
+  const buttons = ['Редактор статов', 'Управление спинами', 'СМП', 'Управление боем'].map((name, i) => {
+    const button = document.createElement('button');
+    const panel = panels[i];
+    button.id = panel.id + '-tab';
+    button.textContent = name;
+    button.setAttribute('role', 'tab');
+    button.setAttribute('aria-controls', panel.id);
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', button.id);
+    button.onclick = () => selectTab(i);
+    button.onkeydown = event => {
+      const index = ['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(event.key);
+      if (index < 0) return;
+      event.preventDefault();
+      const last = panels.length - 1;
+      const next = [(i + last) % panels.length, (i + 1) % panels.length, 0, last][index];
+      selectTab(next);
+      buttons[next].focus();
+    };
+    tabs.append(button);
+    return button;
+  });
+  function selectTab(index: number) {
+    buttons.forEach((button, i) => {
+      button.setAttribute('aria-selected', String(i === index));
+      button.tabIndex = i === index ? 0 : -1;
+      panels[i].hidden = i !== index;
+    });
+    content.scrollTop = 0;
+  }
+  selectTab(0);
 
   const playerStats = createStatEditor(state.player.name, playerFields, actions.editPlayer);
   const opponentStats = createStatEditor(state.opponent.name, opponentFields, actions.editOpponent);
@@ -286,17 +323,48 @@ export function mountCombatDebugger(
   forces.append(normalForces.element, stunForces.element);
 
   const editor = createEffectEditor(actions);
-  element.querySelector('[aria-labelledby="debugger-monitor-title"]')!.before(editor.element);
+  const picker = createAbilityPicker(actions);
+  element.querySelector('#smp-panel')!.append(picker, editor.element);
   const controls = createBattleControls(actions);
-  element.querySelector('.debugger-battle-controls')!.append(controls.element);
+  playerStats.element.append(controls.healPlayer);
+  opponentStats.element.append(controls.healOpponent);
+  element.querySelector('#battle-panel')!.append(controls.element);
 
   const phase = element.querySelector('[data-metric="phase"]')!;
-  const wager = element.querySelector('[data-metric="wager"]')!;
-  const frenzy = element.querySelector('[data-metric="frenzy"]')!;
+  const modifiers = (['wager', 'frenzy'] as const).map(key => {
+    const button = element.querySelector<HTMLButtonElement>(`[data-metric="${key}"]`)!;
+    button.title = 'Включить без списания BLD';
+    button.onclick = () => actions.forceModifier(key);
+    return (turn: TurnInfo) => {
+      const active = turn[key].status === 'active';
+      button.textContent = active ? 'Вкл' : 'Выкл';
+      button.setAttribute('aria-pressed', String(active));
+      button.disabled = active || !turn.canStart;
+    };
+  });
   const rerolls = element.querySelector('[data-metric="rerolls"]')!;
   const cost = element.querySelector('[data-metric="cost"]')!;
-  const playerLuck = element.querySelector('[data-metric="player-luck"]')!;
-  const enemyLuck = element.querySelector('[data-metric="enemy-luck"]')!;
+  function luckField(metric: string, edit: (key: 'lck', value: number) => void) {
+    const cell = element.querySelector(`[data-metric="${metric}"]`)!;
+    const input = document.createElement('input');
+    const actual = document.createElement('span');
+    input.type = 'number';
+    input.setAttribute('aria-label', cell.previousElementSibling!.textContent!);
+    cell.append(input, actual);
+    let base = '';
+    input.oninput = () => {
+      if (Number.isSafeInteger(input.valueAsNumber)) edit('lck', input.valueAsNumber);
+    };
+    input.onblur = () => { input.value = base; };
+    return (initial: number, current: number, busy: boolean) => {
+      base = String(initial);
+      if (input.value !== base) input.value = base;
+      input.disabled = busy;
+      actual.textContent = current === initial ? '' : ' В бою ' + current;
+    };
+  }
+  const playerLuck = luckField('player-luck', actions.editPlayer);
+  const enemyLuck = luckField('enemy-luck', actions.editOpponent);
   const effectiveLuck = element.querySelector('[data-metric="effective-luck"]')!;
   const mode = element.querySelector('[data-metric="mode"]')!;
   const stun = element.querySelector('[data-metric="stun"]')!;
@@ -309,16 +377,16 @@ export function mountCombatDebugger(
     render(state: CombatState, distribution: SlotDistribution, turn: TurnInfo) {
       const busy = !turn.canEditStats;
       phase.textContent = phaseNames[turn.phase];
-      wager.textContent = turn.wager.status === 'active' ? 'Вкл' : 'Выкл';
-      frenzy.textContent = turn.frenzy.status === 'active' ? 'Вкл' : 'Выкл';
+      modifiers.forEach(render => render(turn));
+      picker.disabled = !turn.canStart;
       rerolls.textContent = String(turn.rerollCount);
       cost.textContent = `${turn.reroll.cost} BLD`;
       playerStats.render(state.player, state.baseStats.player, busy);
       opponentStats.render(state.opponent, state.baseStats.opponent, busy);
       editor.render(state, turn.canStart);
       progression.textContent = `Уровень ${state.player.level} · свободных очков: ${state.player.availableStatPoints}`;
-      playerLuck.textContent = String(state.player.lck);
-      enemyLuck.textContent = String(state.opponent.lck);
+      playerLuck(state.baseStats.player.lck, state.player.lck, busy);
+      enemyLuck(state.baseStats.opponent.lck, state.opponent.lck, busy);
       effectiveLuck.textContent = String(distribution.effectiveLuck);
       mode.textContent = modeNames[distribution.mode];
       stun.textContent = String(state.stunSpinsRemaining);

@@ -15,7 +15,7 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
   return value;
 }
 
-function resolveAbility(library: Library, id: string | null, caster: CombatRole): SpecialAction | StunAction | undefined {
+export function resolveAbility(library: Library, id: string | null, caster: CombatRole): SpecialAction | StunAction | undefined {
   if (!id) return;
   const card = get(library.abilities, id);
   const info = { name: card.Name, icon: card.Icon };

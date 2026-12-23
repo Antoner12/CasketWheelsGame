@@ -249,18 +249,13 @@
   .combat-debugger {
     contain: size;
     display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
     overflow: hidden;
   }
 
   .debugger-content {
     overflow: auto;
   }
-}
-
-.debugger-battle-controls {
-  padding: 9px 12px max(12px, env(safe-area-inset-bottom, 0px));
-  border-block-start: 1px solid var(--lcd-medium-dark);
 }
 
 .debugger-controls {
@@ -367,14 +362,6 @@
 }
 
 @container (min-width: 520px) {
-  .debugger-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .debugger-controls__wide {
-    grid-column: span 2;
-  }
-
   .debugger-turn {
     grid-template-columns: 2.4fr 1fr 1fr 1fr 1.25fr;
   }
@@ -527,4 +514,129 @@
   .effect-editor :is(.menu-button, select, input[type="number"], input[type="text"], .effect-editor__check) {
     min-block-size: 44px;
   }
+}
+
+.debugger-content {
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.debug-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr .55fr 1.2fr;
+  gap: 1px;
+  background: var(--lcd-dark);
+  border-block-end: 2px solid var(--lcd-dark);
+}
+
+.debug-tabs button,
+.ability-picker button,
+.debug-modifier button,
+.ability-picker select,
+.debugger-metrics input {
+  background: var(--lcd-medium-light);
+  color: var(--lcd-dark);
+  border: 1px solid var(--lcd-medium-dark);
+  padding: 5px;
+  min-width: 0;
+  font: 700 .82rem var(--ui-font);
+  min-height: 40px;
+  cursor: pointer;
+}
+
+.debug-tabs button { border: 0; }
+.debug-tabs button[aria-selected="true"],
+.ability-list button[aria-pressed="true"],
+.debugger-turn .debug-modifier:has([aria-pressed="true"]) {
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+}
+
+.debugger-turn .debug-modifier {
+  position: relative;
+  background: var(--lcd-medium-light);
+}
+
+.debug-modifier button {
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  min-height: 0;
+}
+
+.debug-modifier button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.debug-modifier button:disabled,
+.ability-picker button:disabled { cursor: default; }
+.ability-picker button:disabled { opacity: .7; }
+
+.debug-tabs button:enabled:hover,
+.ability-picker button:enabled:hover,
+.debug-modifier:has(button:enabled:hover) {
+  background: var(--lcd-medium-dark);
+  color: var(--lcd-light);
+}
+
+.debugger-stats .menu-button {
+  margin-top: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px;
+  font-size: .86rem;
+}
+
+#debugger-monitor-title { margin-top: 16px; }
+.debugger-metrics input,
+.ability-picker select {
+  display: block;
+  background: var(--lcd-light);
+  font-size: 1rem;
+  min-height: 32px;
+  width: 100%;
+}
+
+.debugger-metrics input { width: 5rem; cursor: text; }
+
+.ability-picker {
+  margin: 0 0 14px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 8px;
+  border: 1px solid var(--lcd-medium-dark);
+  padding: 8px;
+}
+
+.ability-list {
+  overflow: auto;
+  max-height: 148px;
+  border: 1px solid var(--lcd-medium-dark);
+}
+
+.ability-list button {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--lcd-medium-dark);
+}
+
+.ability-action {
+  display: grid;
+  gap: 8px;
+  grid-template-rows: auto 1fr;
+  font-weight: 650;
+}
+
+.ability-picker button { overflow-wrap: anywhere; }
+
+@container (max-width: 500px) {
+  .debug-tabs { grid-template-columns: 1fr 1fr; }
+  .debugger-turn > div { padding-inline: 4px; }
+  .debugger-turn { font-size: .68rem; }
 }
