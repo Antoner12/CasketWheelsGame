@@ -48,13 +48,13 @@ const opponentFields: readonly StatField<keyof OpponentStatEdit>[] = [
   { key: 'maxHp', label: 'HP макс.', editable: true, min: 1 },
 ];
 
-const modeNames: Record<SlotMode, string> = { normal: 'Normal', stun: 'Stun' };
+const modeNames: Record<SlotMode, string> = { normal: 'Обычный', stun: 'Оглушение' };
 const phaseNames: Record<TurnPhase, string> = {
   preparation: 'Подготовка к спину',
   spinning: 'Вращение барабанов',
   awaiting: 'Ожидание принятия',
   applying: 'Применение эффектов',
-  overTime: 'Over-Time · длительные эффекты',
+  overTime: 'Длительные эффекты',
   completed: 'Ход завершён',
 };
 const multipliers = [1, 2, 3] as const;
@@ -132,7 +132,7 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force'], sym
   const element = document.createElement('fieldset');
   element.className = 'debugger-forces';
   const legend = document.createElement('legend');
-  legend.textContent = `${modeNames[mode]} Spins`;
+  legend.textContent = mode === 'normal' ? 'Обычные спины' : 'Спины оглушения';
   element.append(legend);
 
   const buttons = symbolsByMode[mode].flatMap((symbol) => {
@@ -237,23 +237,23 @@ export function mountCombatDebugger(
       <h2 id="combat-debugger-title">Combat Debugger</h2>
       <dl class="debugger-turn">
         <div><dt>Фаза хода</dt><dd data-metric="phase"></dd></div>
-        <div><dt>Wager</dt><dd data-metric="wager"></dd></div>
-        <div><dt>Frenzy</dt><dd data-metric="frenzy"></dd></div>
-        <div><dt>Reroll</dt><dd data-metric="rerolls"></dd></div>
+        <div><dt>Ставка</dt><dd data-metric="wager"></dd></div>
+        <div><dt>Ярость</dt><dd data-metric="frenzy"></dd></div>
+        <div><dt>Реролл</dt><dd data-metric="rerolls"></dd></div>
         <div><dt>Следующий</dt><dd data-metric="cost"></dd></div>
       </dl>
     </header>
     <div class="debugger-content">
       <section aria-labelledby="debugger-stats-title">
-        <h3 id="debugger-stats-title">Stats Editor</h3>
+        <h3 id="debugger-stats-title">Редактор статов</h3>
         <div class="debugger-columns debugger-stats-group"></div>
       </section>
       <section aria-labelledby="debugger-force-title">
-        <h3 id="debugger-force-title">Forced Spins</h3>
+        <h3 id="debugger-force-title">Принудительные спины</h3>
         <div class="debugger-forces-group"></div>
       </section>
       <section aria-labelledby="debugger-monitor-title">
-        <h3 id="debugger-monitor-title">Slot Probability Monitor</h3>
+        <h3 id="debugger-monitor-title">Вероятность слотов</h3>
         <dl class="debugger-metrics">
           <div><dt>LCK игрока</dt><dd data-metric="player-luck"></dd></div>
           <div><dt>LCK врага</dt><dd data-metric="enemy-luck"></dd></div>

@@ -9,13 +9,13 @@ interface SymbolFace {
 }
 
 export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
-  ATK: { glyph: '⚔️', label: 'Player Attack', code: 'ATK' },
+  ATK: { glyph: '⚔️', label: 'Атака игрока', code: 'ATK' },
   CASKET: { glyph: '⚰️', label: 'Применить гроб', code: 'CASKET' },
-  DMG: { glyph: '💀', label: 'Enemy Attack', code: 'DMG' },
+  DMG: { glyph: '💀', label: 'Атака врага', code: 'DMG' },
   ENEMY_ABILITY: {
-    glyph: '✦💀', label: 'Enemy Secondary Ability', code: 'E-ABI',
+    glyph: '✦💀', label: 'Способность врага', code: 'E-ABI',
   },
-  ENV: { glyph: '🌐', label: 'Environmental', code: 'ENV' },
+  ENV: { glyph: '🌐', label: 'Локация', code: 'ENV' },
   XP: { glyph: '🤔', label: 'Обдумать тактику', code: 'XP' },
   BLD: { glyph: '🩸', label: 'Собрать кровь', code: 'BLD' },
   POWER_ATK: { glyph: '⚔️', label: 'Усиленная атака', code: 'ATK+' },

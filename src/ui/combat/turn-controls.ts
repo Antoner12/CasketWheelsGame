@@ -12,8 +12,8 @@ export interface TurnActions {
 }
 
 const modifiers = {
-  wager: { name: 'Wager', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
-  frenzy: { name: 'Frenzy', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
+  wager: { name: 'Ставка', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
+  frenzy: { name: 'Ярость', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 
 function createModifier(key: Modifier, actions: TurnActions) {
@@ -63,7 +63,7 @@ export function createTurnControls(actions: TurnActions) {
   let displayed: CombatState['activeEffects'] | undefined;
   abilities.append(wager.button, frenzy.button);
 
-  const spin = createButton({ label: 'SPIN', style: 'primary' });
+  const spin = createButton({ label: 'Крутить', style: 'primary' });
   spin.classList.add('spin-button');
   const escape = createButton({ label: '', onPress: actions.escape });
   const escapeLabel = document.createTextNode('Сбежать');
@@ -87,7 +87,7 @@ export function createTurnControls(actions: TurnActions) {
       const isReroll = turn.phase === 'spinning' || turn.phase === 'awaiting'
         || (turn.phase === 'applying' && status !== 'escape');
       spin.onclick = isReroll ? actions.reroll : actions.spin;
-      spin.textContent = turn.phase === 'overTime' ? 'OVER-TIME' : isReroll ? `REROLL · ${turn.reroll.cost} BLD` : 'SPIN';
+      spin.textContent = turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
       spin.disabled = isReroll ? turn.reroll.status !== 'available' : !turn.canStart;
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);
