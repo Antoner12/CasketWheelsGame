@@ -95,7 +95,7 @@ test('effective luck, enemy attack, negative DEF, and immediate and periodic Ign
   b.applyEffect(effect('lck', 6, temporary));
   b.applyEffect(effect('lck', 2, { ...temporary, target: 'opponent' }));
   assert.equal(b.slotDistribution.effectiveLuck, 4);
-  assert.equal(b.slotDistribution.entries[0].weight, 340);
+  assert.equal(b.slotDistribution.entries[0].weight, 440);
   b.applyEffect(effect('atk', 2, { ...temporary, target: 'opponent' }));
   b.applyEffect(effect('def', -1, temporary));
   assert.equal(b.escapePenalty.hpLoss, 9);

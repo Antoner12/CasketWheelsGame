@@ -84,22 +84,22 @@ test('earns and spends one stat point per 10 XP across STR, LCK and DEF', () => 
 });
 
 for (const [effectiveLuck, weights] of [
-  [-99, [150, 25, 450, 75, 50]],
-  [-10, [200, 25, 400, 75, 50]],
-  [-6, [240, 25, 360, 75, 50]],
-  [-1, [290, 45, 310, 55, 50]],
-  [0, [300, 50, 300, 50, 50]],
-  [1, [310, 55, 290, 45, 50]],
-  [6, [360, 75, 240, 25, 50]],
-  [10, [400, 75, 200, 25, 50]],
-  [99, [450, 75, 150, 25, 50]],
+  [-99, [150, 25, 650, 75, 50]],
+  [-10, [300, 25, 500, 75, 50]],
+  [-6, [340, 25, 460, 75, 50]],
+  [-1, [390, 45, 410, 55, 50]],
+  [0, [400, 50, 400, 50, 50]],
+  [1, [410, 55, 390, 45, 50]],
+  [6, [460, 75, 340, 25, 50]],
+  [10, [500, 75, 300, 25, 50]],
+  [99, [650, 75, 150, 25, 50]],
 ]) {
   test(`redistributes Normal slot weights at Effective LCK ${effectiveLuck}`, () => {
     const distribution = getSlotDistribution('normal', 150 + effectiveLuck, 150);
     assert.equal(distribution.effectiveLuck, effectiveLuck);
-    assert.equal(distribution.totalWeight, 750);
+    assert.equal(distribution.totalWeight, 950);
     assert.deepEqual(distribution.entries.map(({ weight }) => weight), weights);
-    assert.deepEqual(distribution.entries.map(({ probability }) => probability), weights.map((weight) => weight / 750));
+    assert.deepEqual(distribution.entries.map(({ probability }) => probability), weights.map((weight) => weight / 950));
   });
 }
 
@@ -112,15 +112,15 @@ test('uses the location weight and immediately updates when either LCK changes',
   battle.updatePlayer({ lck: 6 });
   battle.updateOpponent({ lck: 2 });
   assert.equal(battle.slotDistribution.effectiveLuck, 4);
-  assert.equal(battle.slotDistribution.totalWeight, 780);
-  assert.deepEqual(battle.slotDistribution.entries.map(({ weight }) => weight), [340, 70, 260, 30, 80]);
+  assert.equal(battle.slotDistribution.totalWeight, 980);
+  assert.deepEqual(battle.slotDistribution.entries.map(({ weight }) => weight), [440, 70, 360, 30, 80]);
 });
 
 test('draws three independent reels using weighted interval boundaries', () => {
   const distribution = getSlotDistribution('normal', 0, 0);
   for (const [sample, symbol] of [
-    [0, 'ATK'], [300 / 750 - Number.EPSILON, 'ATK'], [300 / 750, 'CASKET'],
-    [350 / 750, 'DMG'], [650 / 750, 'ENEMY_ABILITY'], [700 / 750, 'ENV'],
+    [0, 'ATK'], [400 / 950 - Number.EPSILON, 'ATK'], [400 / 950, 'CASKET'],
+    [450 / 950, 'DMG'], [850 / 950, 'ENEMY_ABILITY'], [900 / 950, 'ENV'],
     [1 - Number.EPSILON, 'ENV'],
   ]) {
     assert.deepEqual(spin(distribution, () => sample), [symbol, symbol, symbol]);

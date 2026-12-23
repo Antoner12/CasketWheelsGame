@@ -47,7 +47,7 @@ for (const hero of ['Scel1', 'ElderScel']) {
         elder ? [100, 50, 26, 100, 500, 500] : [2, 1, 1, 2, 10, 10]);
       assert.equal(b.slotDistribution.effectiveLuck, elder ? 25 : 0);
       assert.deepEqual(b.slotDistribution.entries.map(e => e.weight),
-        elder ? [450, 75, 75, 150, 25, 50] : [300, 50, 300, 50, 50]);
+        elder ? [650, 75, 75, 150, 25, 50] : [400, 50, 400, 50, 50]);
       play(b, 'ENEMY_ABILITY');
       assert.equal(b.state.activeEffects[0].id, enemy === 'Dummy' ? 'GraveMiasm:0' : 'ScaryBark:0');
       b.restart();
@@ -276,7 +276,7 @@ test('ABI uses character icon, luck and the regular combo and wager rules', () =
   for (const [luck, weight] of [[-20, 25], [-1, 45], [0, 50], [1, 55], [20, 75]]) {
     b.updatePlayer({ lck: b.state.opponent.lck + luck });
     const { entries, totalWeight } = b.slotDistribution;
-    assert.equal(totalWeight, 750 + weight);
+    assert.equal(totalWeight, 950 + weight);
     assert.deepEqual(entries[2], { symbol: 'ABI', weight, probability: weight / totalWeight });
   }
   b.updatePlayer({ bld: 50 });
