@@ -1,19 +1,19 @@
 {
-  "ID": "ScBa",
-  "Name": "Устрашающий лай",
+  "ID": "GhostShld",
+  "Name": "Призрачный щит",
   "Type": "SMP",
-  "Icon": "🐕",
+  "Icon": "🛡️",
   "Effects": [
     {
-      "Name": "Устрашающий лай",
+      "Name": "Призрачный щит",
       "Target": "self",
-      "Parameter": "DEF",
-      "Value": 1,
+      "Parameter": "SHLD",
+      "Value": 3,
       "Frequency": "once",
       "Stacks": 1,
       "Duration_Unit": "turn",
       "Infinite": false,
-      "Restore": true,
+      "Restore": false,
       "Ignore_DEF": false,
       "Combo_Stacking": true,
       "Restacking": "Duration+Magnitude"

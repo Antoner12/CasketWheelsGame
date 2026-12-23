@@ -49,7 +49,7 @@ for (const hero of ['Scel1', 'ElderScel']) {
       assert.deepEqual(b.slotDistribution.entries.map(e => e.weight),
         elder ? [450, 75, 150, 25, 50] : [300, 50, 300, 50, 50]);
       play(b, 'ENEMY_ABILITY');
-      assert.equal(b.state.activeEffects[0].id, enemy === 'Dummy' ? 'GrMi:0' : 'ScBa:0');
+      assert.equal(b.state.activeEffects[0].id, enemy === 'Dummy' ? 'GraveMiasm:0' : 'ScaryBark:0');
       b.restart();
       assert.deepEqual(b.state, initial);
     });
@@ -105,7 +105,7 @@ for (const [mods, combo, repeats] of [
 
 test('new cards resolve by ID and a casket can apply multiple SMP effects instead of stun', () => {
   const extra = structuredClone(files);
-  const guard = extra['abilities/ScBa.json'].Effects[0];
+  const guard = extra['abilities/ScaryBark.json'].Effects[0];
   extra['characters/new.json'] = { ...extra['characters/Scel1.json'], ID: 'hero', STR: 7 };
   extra['enemies/new.json'] = { ...extra['enemies/Dog1.json'], ID: 'wolf', ATK: 5 };
   extra['abilities/dual.json'] = {
@@ -125,9 +125,9 @@ test('new cards resolve by ID and a casket can apply multiple SMP effects instea
 
 test('a newly discovered casket changes the sprite, stats and caster of the same ability', () => {
   const alt = { ...files['caskets/Old_casket.json'], ID: 'Other', Sprite: 'Other.png',
-    STR: 3, DEF: 4, LCK: 5, Ability: 'GrMi' };
+    STR: 3, DEF: 4, LCK: 5, Ability: 'GraveMiasm' };
   const cards = loadLibrary({ ...files, 'caskets/other.json': alt,
-    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Ability: 'GrMi' } });
+    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Ability: 'GraveMiasm' } });
   const { participants, sprites, location } = testBattle(cards, 'Scel1', 'StrDummy', 'Other');
   const b = new CombatSystem(participants.player, participants.opponent, location);
   const p = b.state.player;
@@ -138,7 +138,7 @@ test('a newly discovered casket changes the sprite, stats and caster of the same
   assert.equal(b.slotMode, 'normal');
   play(b, 'ENEMY_ABILITY');
   assert.deepEqual(b.state.activeEffects.map(e => [e.id, e.target, e.stacks]),
-    [['GrMi:0', 'opponent', 1], ['GrMi:0', 'player', 2]]);
+    [['GraveMiasm:0', 'opponent', 1], ['GraveMiasm:0', 'player', 2]]);
 });
 
 for (const hero of ['Scel1', 'ElderScel']) {
@@ -166,11 +166,50 @@ test('malformed cards fail before selection', () => {
   invalid(f => { f['enemies/copy.json'] = f['enemies/Dummy.json']; }, /Duplicate ID/);
   invalid(f => { f['enemies/Dog1.json'].Ability = 'absent'; }, /Dog1.*absent/);
   invalid(f => { f['characters/Scel1.json'].STR = '2'; }, /Scel1.json.*STR/);
-  invalid(f => { f['abilities/GrMi.json'].Effects[0].Parameter = 'Max_HP'; }, /GrMi.json.*Parameter/);
-  invalid(f => { f['abilities/ScBa.json'].Effects[0].Parameter = 'XP'; }, /Dog1.*XP/);
-  invalid(f => { f['abilities/GrMi.json'].Effects[0].Stacks = 0; }, /Stacks/);
-  invalid(f => { f['abilities/GrMi.json'].Effects[0].Restacking = 'Combo'; }, /Restacking/);
-  invalid(f => { f['abilities/GrMi.json'].Effects[0].Duration_Unit = 'day'; }, /Duration_Unit/);
-  invalid(f => { f['abilities/ScBa.json'].Effects = []; }, /Effects/);
+  invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Parameter = 'Max_HP'; }, /GraveMiasm.json.*Parameter/);
+  invalid(f => { f['abilities/ScaryBark.json'].Effects[0].Parameter = 'XP'; }, /Dog1.*XP/);
+  invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Stacks = 0; }, /Stacks/);
+  invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Restacking = 'Combo'; }, /Restacking/);
+  invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Duration_Unit = 'day'; }, /Duration_Unit/);
+  invalid(f => { f['abilities/ScaryBark.json'].Effects = []; }, /Effects/);
   invalid(f => { f['enemies/Dummy.json'].Sprite = '../missing.png'; }, /Sprite/);
+});
+
+function withCasketAbility(Ability) {
+  const path = 'caskets/Old_casket.json';
+  const cards = loadLibrary({ ...files, [path]: { ...files[path], Ability } });
+  const { participants, location } = testBattle(cards, 'Scel1', 'StrDummy');
+  return new CombatSystem(participants.player, participants.opponent, location);
+}
+
+test('Elder has GhostShld in data only and retains the casket stun', () => {
+  assert.equal(library.characters.get('ElderScel').Ability, 'GhostShld');
+  const b = createTestBattle('ElderScel');
+  play(b, 'CASKET');
+  assert.equal(b.slotMode, 'stun');
+  assert.equal(b.state.player.shld, 0);
+});
+
+test('FlashHeal and GhostShld grant three units per combo symbol once', () => {
+  for (const [id, stat] of [['FlashHeal', 'currentHp'], ['GhostShld', 'shld']]) {
+    const b = withCasketAbility(id);
+    b.updatePlayer({ currentHp: 1 });
+    const before = b.state.player[stat];
+    play(b, 'CASKET');
+    assert.equal(b.state.player[stat], before + 9);
+    assert.deepEqual(b.state.activeEffects, []);
+  }
+});
+
+test('AtkBoost adds two attack and extends duration without increasing magnitude', () => {
+  const b = withCasketAbility('AtkBoost');
+  play(b, 'CASKET');
+  assert.equal(b.state.player.atk, 4);
+  assert.equal(b.state.activeEffects[0].stacks, 3);
+  play(b, 'CASKET');
+  assert.equal(b.state.player.atk, 4);
+  assert.equal(b.state.activeEffects[0].stacks, 5);
+  for (let i = 0; i < 5; i++) play(b, 'ATK');
+  assert.equal(b.state.player.atk, 2);
+  assert.deepEqual(b.state.activeEffects, []);
 });

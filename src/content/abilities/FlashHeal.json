@@ -1,20 +1,20 @@
 {
-  "ID": "GrMi",
-  "Name": "Могильные миазмы",
+  "ID": "FlashHeal",
+  "Name": "Восстановление",
   "Type": "SMP",
-  "Icon": "🧪",
+  "Icon": "💚",
   "Effects": [
     {
-      "Name": "Могильные миазмы",
-      "Target": "opponent",
+      "Name": "Восстановление",
+      "Target": "self",
       "Parameter": "HP",
-      "Value": -2,
-      "Frequency": "everyUnit",
+      "Value": 3,
+      "Frequency": "once",
       "Stacks": 1,
       "Duration_Unit": "turn",
       "Infinite": false,
       "Restore": false,
-      "Ignore_DEF": true,
+      "Ignore_DEF": false,
       "Combo_Stacking": true,
       "Restacking": "Duration+Magnitude"
     }

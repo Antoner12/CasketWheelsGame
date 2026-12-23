@@ -241,7 +241,7 @@ test('Reroll cancels pending effects. No action can advance time again during pl
   assert.equal(b.escape(), null);
   assert.equal(b.acceptSpin(), null);
   assert.equal(b.applyEffect(effect('xp', 2)), null);
-  assert.equal(b.removeEffect('GrMi:0', 'player'), null);
+  assert.equal(b.removeEffect('GraveMiasm:0', 'player'), null);
   assert.deepEqual(hp(b), [490, 10]);
   assert.equal(active(b)[0].stacks, 1);
   assert.equal(b.history.length, 2);
