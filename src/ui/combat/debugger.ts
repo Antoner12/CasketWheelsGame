@@ -20,6 +20,7 @@ interface DebuggerActions extends EffectActions, AbilityActions {
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
   playerHealLabel: string;
+  hasCharacterAbility: boolean;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
   editOpponent: (key: keyof OpponentStatEdit, value: number) => void;
   force: (symbols: SpinSymbols) => void;
@@ -131,7 +132,7 @@ function createStatEditor<Key extends string>(
   };
 }
 
-function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force'], symbolFaces: SymbolFaces) {
+function createForceGroup(mode: SlotMode, hasCharacterAbility: boolean, onForce: DebuggerActions['force'], symbolFaces: SymbolFaces) {
   const element = document.createElement('fieldset');
   element.className = 'debugger-forces';
   const legend = document.createElement('legend');
@@ -141,6 +142,11 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force'], sym
   const buttons = symbolsByMode[mode].flatMap((symbol) => {
     const row = document.createElement('div');
     row.className = 'debugger-forces__row';
+    const missing = symbol === 'ABI' && !hasCharacterAbility;
+    if (missing) {
+      row.title = 'У персонажа нет способности';
+      row.classList.add('debugger-forces__missing');
+    }
     const name = document.createElement('span');
     name.textContent = symbolFaces[symbol].label;
     const actions = multipliers.map((multiplier) => {
@@ -153,14 +159,14 @@ function createForceGroup(mode: SlotMode, onForce: DebuggerActions['force'], sym
     });
     row.append(name, ...actions);
     element.append(row);
-    return actions;
+    return actions.map(button => ({ button, missing }));
   });
 
   return {
     element,
     render(active: boolean, enabled: boolean) {
       element.classList.toggle('debugger-forces--active', active);
-      buttons.forEach((button) => { button.disabled = !active || !enabled; });
+      buttons.forEach(({ button, missing }) => { button.disabled = missing || !active || !enabled; });
     },
   };
 }
@@ -185,12 +191,13 @@ function createCustomSpin(onForce: DebuggerActions['force'], symbolFaces: Symbol
   let currentMode: SlotMode | undefined;
   return {
     element,
-    render(mode: SlotMode, enabled: boolean) {
+    render(distribution: SlotDistribution, enabled: boolean) {
+      const { mode } = distribution;
       element.disabled = !enabled;
       if (mode === currentMode) return;
       currentMode = mode;
       for (const select of selects) {
-        select.replaceChildren(...symbolsByMode[mode].map((symbol) => {
+        select.replaceChildren(...distribution.entries.map(({ symbol }) => {
           const face = symbolFaces[symbol];
           const option = new Option(`${face.glyph} ${face.code}`, symbol);
           option.title = face.label;
@@ -316,8 +323,8 @@ export function mountCombatDebugger(
   element.querySelector('.debugger-stats-group')!.append(playerStats.element, opponentStats.element);
 
   const custom = createCustomSpin(actions.force, symbolFaces);
-  const normalForces = createForceGroup('normal', actions.force, symbolFaces);
-  const stunForces = createForceGroup('stun', actions.force, symbolFaces);
+  const normalForces = createForceGroup('normal', actions.hasCharacterAbility, actions.force, symbolFaces);
+  const stunForces = createForceGroup('stun', actions.hasCharacterAbility, actions.force, symbolFaces);
   const forces = element.querySelector('.debugger-forces-group')!;
   forces.before(custom.element);
   forces.append(normalForces.element, stunForces.element);
@@ -329,15 +336,13 @@ export function mountCombatDebugger(
   playerStats.element.append(controls.healPlayer);
   opponentStats.element.append(controls.healOpponent);
   const grants: HTMLButtonElement[] = [];
-  if (state.player.id === 'ElderScel') {
-    for (const [key, amount, label] of [['bld', 500, '500 BLD'], ['xp', 10, '10 опыта']] as const) {
-      const button = createButton({ label: 'Начислить ' + label });
-      button.onclick = () => actions.editPlayer(key, Math.min(Number.MAX_SAFE_INTEGER, currentPlayer[key] + amount));
-      grants.push(button);
-      playerStats.element.append(button);
-    }
-  }
   let currentPlayer = state.player;
+  for (const [key, amount, label] of [['bld', 500, '500 BLD'], ['xp', 10, '10 опыта']] as const) {
+    const button = createButton({ label: 'Начислить ' + label });
+    button.onclick = () => actions.editPlayer(key, Math.min(Number.MAX_SAFE_INTEGER, currentPlayer[key] + amount));
+    grants.push(button);
+    playerStats.element.append(button);
+  }
   element.querySelector('#battle-panel')!.append(controls.element);
 
   const phase = element.querySelector('[data-metric="phase"]')!;
@@ -412,7 +417,7 @@ export function mountCombatDebugger(
         return row;
       }));
       const canSpin = turn.canStart;
-      custom.render(distribution.mode, canSpin);
+      custom.render(distribution, canSpin);
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
       currentPlayer = state.player;

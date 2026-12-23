@@ -11,6 +11,7 @@ interface SymbolFace {
 export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
   ATK: { glyph: '⚔️', label: 'Атака игрока', code: 'ATK' },
   CASKET: { glyph: '⚰️', label: 'Применить гроб', code: 'CASKET' },
+  ABI: { glyph: '', label: 'Применить способность', code: 'ABI' },
   DMG: { glyph: '💀', label: 'Атака врага', code: 'DMG' },
   ENEMY_ABILITY: {
     glyph: '✦💀', label: 'Способность врага', code: 'E-ABI',
@@ -23,11 +24,12 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
 
 export type SymbolFaces = typeof symbolFaces;
 
-export function encounterFaces(casket?: StunAction | SpecialAction, enemy?: SpecialAction, location?: SpecialAction): SymbolFaces {
+export function encounterFaces(casket?: StunAction | SpecialAction, enemy?: SpecialAction, location?: SpecialAction, character?: SpecialAction | StunAction): SymbolFaces {
   const withIcon = (face: SymbolFace, source?: SpecialAction | StunAction) => source ? { ...face, glyph: source.icon } : face;
   return {
     ...symbolFaces,
     CASKET: withIcon(symbolFaces.CASKET, casket),
+    ABI: withIcon(symbolFaces.ABI, character),
     ENEMY_ABILITY: withIcon(symbolFaces.ENEMY_ABILITY, enemy),
     ENV: withIcon(symbolFaces.ENV, location),
   };

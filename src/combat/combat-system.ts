@@ -13,7 +13,7 @@ import type { EffectDefinition, EffectFrame, EffectState } from './over-time.ts'
 import { getSlotDistribution } from './slots.ts';
 import { repeatsWithWager, resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
-import { slotWeights, symbolsByMode } from './symbols.ts';
+import { slotWeights } from './symbols.ts';
 import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
 import { configureTurn, getTurnInfo, initialTurn } from './turn.ts';
 import type { Modifier, TurnRules, TurnState } from './turn.ts';
@@ -78,6 +78,7 @@ export interface StunAction {
 }
 
 export interface CombatPlayerInit extends PlayerEntityInit {
+  readonly characterAbility?: StunAction | SpecialAction;
   readonly casketAbility?: StunAction | SpecialAction;
 }
 
@@ -108,6 +109,7 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 export class CombatSystem {
   private readonly initialState: CombatState;
   private readonly environmentalWeight: number;
+  private readonly characterAbility?: CombatPlayerInit['characterAbility'];
   private readonly casketAbility?: CombatPlayerInit['casketAbility'];
   private readonly enemyAbility?: SpecialAction;
   private readonly environmentalEvent?: SpecialAction;
@@ -143,6 +145,7 @@ export class CombatSystem {
       throw new RangeError('Environmental weight must be a nonnegative integer');
     }
     this.casketAbility = player.casketAbility;
+    this.characterAbility = player.characterAbility;
     this.enemyAbility = opponent.secondaryAbility;
     this.environmentalEvent = location.onEnvironmental;
   }
@@ -165,7 +168,7 @@ export class CombatSystem {
 
   distributionFor(state: CombatState) {
     const mode = state.stunSpinsRemaining > 0 ? 'stun' : 'normal';
-    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight);
+    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight, !!this.characterAbility);
   }
 
   get turn() {
@@ -269,6 +272,7 @@ export class CombatSystem {
   private effectSource(action: SlotSymbol): SpecialAction | undefined {
     if (action === 'ENV') return this.environmentalEvent;
     if (action === 'ENEMY_ABILITY') return this.enemyAbility;
+    if (action === 'ABI' && this.characterAbility && 'effects' in this.characterAbility) return this.characterAbility;
     if (action === 'CASKET' && this.casketAbility && 'effects' in this.casketAbility) return this.casketAbility;
   }
 
@@ -354,7 +358,7 @@ export class CombatSystem {
   }
 
   private queueRoll(symbols: SpinSymbols): void {
-    const allowed: readonly SlotSymbol[] = symbolsByMode[this.slotMode];
+    const allowed = this.slotDistribution.entries.map(entry => entry.symbol);
     if (symbols.length !== 3 || symbols.some((symbol) => !allowed.includes(symbol))) {
       throw new RangeError(`Spin must use three symbols from the ${this.slotMode} slot set`);
     }
@@ -415,8 +419,9 @@ export class CombatSystem {
       }
       case 'DMG':
         return { hp: { role: 'player', damage: opponent.atk * multiplier } };
+      case 'ABI':
       case 'CASKET': {
-        const ability = this.casketAbility;
+        const ability = action === 'ABI' ? this.characterAbility : this.casketAbility;
         if (ability && 'mechanic' in ability && ability.mechanic === 'stun') {
           return { stunSpins: ability.duration * (ability.scaleWithCombo ? multiplier : 1) };
         }

@@ -640,3 +640,10 @@
   .debugger-turn > div { padding-inline: 4px; }
   .debugger-turn { font-size: .68rem; }
 }
+
+.debugger-forces__missing {
+  opacity: .55;
+  cursor: help;
+}
+
+.debugger-forces__missing button { pointer-events: none; }

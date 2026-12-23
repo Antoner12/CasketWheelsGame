@@ -138,8 +138,8 @@ export function loadLibrary(files: Record<string, unknown>): Library {
       if (!entry.Ability) continue;
       const source = library.abilities.get(entry.Ability);
       if (!source) throw Error(`${entry.ID} — unknown ability ${entry.Ability}`);
-      if (kind === 'items' || kind === 'characters') continue;
-      if (source.Type === 'Special' && kind !== 'caskets') throw Error(`${entry.ID} — stun requires a casket`);
+      if (kind === 'items') continue;
+      if (source.Type === 'Special' && kind !== 'caskets' && kind !== 'characters') throw Error(`${entry.ID} — stun requires a casket or character`);
       if (source.Type === 'SMP') for (const e of source.Effects) {
         if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
         const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';

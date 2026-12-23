@@ -47,7 +47,7 @@ for (const hero of ['Scel1', 'ElderScel']) {
         elder ? [100, 50, 26, 100, 500, 500] : [2, 1, 1, 2, 10, 10]);
       assert.equal(b.slotDistribution.effectiveLuck, elder ? 25 : 0);
       assert.deepEqual(b.slotDistribution.entries.map(e => e.weight),
-        elder ? [450, 75, 150, 25, 50] : [300, 50, 300, 50, 50]);
+        elder ? [450, 75, 75, 150, 25, 50] : [300, 50, 300, 50, 50]);
       play(b, 'ENEMY_ABILITY');
       assert.equal(b.state.activeEffects[0].id, enemy === 'Dummy' ? 'GraveMiasm:0' : 'ScaryBark:0');
       b.restart();
@@ -182,7 +182,7 @@ function withCasketAbility(Ability) {
   return new CombatSystem(participants.player, participants.opponent, location);
 }
 
-test('Elder has GhostShld in data only and retains the casket stun', () => {
+test('Elder retains the independent casket stun', () => {
   assert.equal(library.characters.get('ElderScel').Ability, 'GhostShld');
   const b = createTestBattle('ElderScel');
   play(b, 'CASKET');
@@ -259,4 +259,29 @@ test('debug combo respects card flags and switching off paid wager never refunds
   assert.equal(b.state.player.currentHp, 498);
   b.castAbility(resolveAbility(library, 'GhostShld', 'player'), 3);
   assert.equal(b.state.player.shld, 9);
+});
+
+test('ABI is absent without a character ability and during stun', () => {
+  const ordinary = createTestBattle();
+  const elder = createTestBattle('ElderScel');
+  play(elder, 'CASKET');
+  for (const b of [ordinary, elder]) {
+    assert.ok(!b.slotDistribution.entries.some(e => e.symbol === 'ABI'));
+    assert.throws(() => b.startSpin(['ABI', 'ABI', 'ABI']), RangeError);
+  }
+});
+
+test('ABI uses character icon, luck and the regular combo and wager rules', () => {
+  const b = createTestBattle('ElderScel');
+  for (const [luck, weight] of [[-20, 25], [-1, 45], [0, 50], [1, 55], [20, 75]]) {
+    b.updatePlayer({ lck: b.state.opponent.lck + luck });
+    const { entries, totalWeight } = b.slotDistribution;
+    assert.equal(totalWeight, 750 + weight);
+    assert.deepEqual(entries[2], { symbol: 'ABI', weight, probability: weight / totalWeight });
+  }
+  b.updatePlayer({ bld: 50 });
+  const result = play(b, 'ABI', ['wager']);
+  assert.equal(result.applications[0].icon, library.abilities.get('GhostShld').Icon);
+  assert.equal(b.state.player.shld, 18);
+  assert.equal(b.state.opponent.shld, 0);
 });

@@ -50,7 +50,9 @@ export function testBattle(library: Library, characterId = defaults.character, e
   const casket = get(library.caskets, casketId);
   const place = get(library.locations, defaults.location);
   const player = {
-    ...combinePlayer(character, casket), casketAbility: resolveAbility(library, casket.Ability, 'player'),
+    ...combinePlayer(character, casket),
+    characterAbility: resolveAbility(library, character.Ability, 'player'),
+    casketAbility: resolveAbility(library, casket.Ability, 'player'),
   } satisfies CombatPlayerInit;
   const opponent = {
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,

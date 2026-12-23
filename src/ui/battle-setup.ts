@@ -63,7 +63,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
       const row = table.insertRow();
       for (const value of values) row.insertCell().textContent = String(value);
     }
-    const skill = player.casketAbility?.name ?? '—';
+    const skill = [player.casketAbility?.name, player.characterAbility?.name].filter(Boolean).join(' · ') || '—';
     screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}`;
     screen.querySelector('.setup-enemy')!.textContent =
       `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}`;

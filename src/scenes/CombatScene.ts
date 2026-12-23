@@ -48,7 +48,7 @@ export class CombatScene extends Phaser.Scene {
 
     const { sprites, landscape, debug } = this.encounter;
     const { player, opponent } = this.encounter.participants;
-    const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental);
+    const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental, player.characterAbility);
     this.view = mountCombatView(host, this.combat.state, sprites, faces, {
       spin: () => { void this.roll('spin'); },
       reroll: () => { void this.roll('reroll'); },
@@ -64,6 +64,7 @@ export class CombatScene extends Phaser.Scene {
 
       this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, faces, {
         playerHealLabel: debug.playerHealLabel,
+        hasCharacterAbility: !!player.characterAbility,
         exit: () => {
           this.cancelPlayback();
           this.scene.start(debug.returnScene);
