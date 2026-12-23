@@ -15,7 +15,7 @@ import './debugger.css';
 import { createAbilityPicker, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
-  forceModifier: (modifier: Modifier) => void;
+  toggleDebugModifier: (modifier: Modifier) => void;
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
@@ -328,18 +328,28 @@ export function mountCombatDebugger(
   const controls = createBattleControls(actions);
   playerStats.element.append(controls.healPlayer);
   opponentStats.element.append(controls.healOpponent);
+  const grants: HTMLButtonElement[] = [];
+  if (state.player.id === 'ElderScel') {
+    for (const [key, amount, label] of [['bld', 500, '500 BLD'], ['xp', 10, '10 опыта']] as const) {
+      const button = createButton({ label: 'Начислить ' + label });
+      button.onclick = () => actions.editPlayer(key, Math.min(Number.MAX_SAFE_INTEGER, currentPlayer[key] + amount));
+      grants.push(button);
+      playerStats.element.append(button);
+    }
+  }
+  let currentPlayer = state.player;
   element.querySelector('#battle-panel')!.append(controls.element);
 
   const phase = element.querySelector('[data-metric="phase"]')!;
   const modifiers = (['wager', 'frenzy'] as const).map(key => {
     const button = element.querySelector<HTMLButtonElement>(`[data-metric="${key}"]`)!;
-    button.title = 'Включить без списания BLD';
-    button.onclick = () => actions.forceModifier(key);
+    button.onclick = () => actions.toggleDebugModifier(key);
     return (turn: TurnInfo) => {
       const active = turn[key].status === 'active';
       button.textContent = active ? 'Вкл' : 'Выкл';
       button.setAttribute('aria-pressed', String(active));
-      button.disabled = active || !turn.canStart;
+      button.title = active ? 'Отключить без возврата BLD' : 'Включить без списания BLD';
+      button.disabled = !turn.canStart;
     };
   });
   const rerolls = element.querySelector('[data-metric="rerolls"]')!;
@@ -405,6 +415,8 @@ export function mountCombatDebugger(
       custom.render(distribution.mode, canSpin);
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
+      currentPlayer = state.player;
+      grants.forEach(button => { button.disabled = busy; });
       controls.setBusy(busy);
     },
     remove() {

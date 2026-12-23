@@ -614,7 +614,7 @@
 
 .ability-list {
   overflow: auto;
-  max-height: 148px;
+  max-height: 190px;
   border: 1px solid var(--lcd-medium-dark);
 }
 
@@ -629,7 +629,7 @@
 .ability-action {
   display: grid;
   gap: 8px;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: auto auto 1fr;
   font-weight: 650;
 }
 

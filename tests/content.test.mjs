@@ -208,8 +208,10 @@ test('AtkBoost adds two attack and extends duration without increasing magnitude
   assert.equal(b.state.activeEffects[0].stacks, 3);
   play(b, 'CASKET');
   assert.equal(b.state.player.atk, 4);
-  assert.equal(b.state.activeEffects[0].stacks, 5);
-  for (let i = 0; i < 5; i++) play(b, 'ATK');
+  assert.equal(b.state.activeEffects[0].stacks, 6);
+  play(b, 'ENV');
+  assert.equal(b.state.activeEffects[0].stacks, 6);
+  for (let i = 0; i < 6; i++) play(b, 'ATK');
   assert.equal(b.state.player.atk, 2);
   assert.deepEqual(b.state.activeEffects, []);
 });
@@ -218,9 +220,11 @@ test('debug modifiers are free, share turn locks and clear after one spin', () =
   const b = createTestBattle('ElderScel');
   for (const key of ['wager', 'frenzy']) {
     assert.equal(b.activate(key), false);
-    assert.ok(b.forceModifier(key));
+    assert.ok(b.toggleDebugModifier(key));
     assert.equal(b.turn[key].status, 'active');
-    assert.equal(b.forceModifier(key), false);
+    assert.ok(b.toggleDebugModifier(key));
+    assert.equal(b.turn[key].status, 'unaffordable');
+    assert.ok(b.toggleDebugModifier(key));
   }
   assert.equal(b.state.player.bld, 0);
   play(b, 'ENEMY_ABILITY');
@@ -241,6 +245,18 @@ test('direct casts use the selected caster and do not consume a turn', () => {
   b.castAbility(resolveAbility(library, 'Stun', 'player'));
   assert.equal(b.slotMode, 'stun');
   assert.ok(b.startSpin(['XP', 'XP', 'XP']));
-  assert.equal(b.forceModifier('wager'), false);
+  assert.equal(b.toggleDebugModifier('wager'), false);
   assert.equal(b.castAbility(resolveAbility(library, 'GhostShld', 'player')), null);
+});
+
+test('debug combo respects card flags and switching off paid wager never refunds blood', () => {
+  const b = createTestBattle('ElderScel');
+  b.updatePlayer({ bld: 500 });
+  assert.ok(b.activate('wager'));
+  assert.ok(b.toggleDebugModifier('wager'));
+  assert.equal(b.state.player.bld, 490);
+  b.castAbility(resolveAbility(library, 'Zombies', 'player'), 3);
+  assert.equal(b.state.player.currentHp, 498);
+  b.castAbility(resolveAbility(library, 'GhostShld', 'player'), 3);
+  assert.equal(b.state.player.shld, 9);
 });

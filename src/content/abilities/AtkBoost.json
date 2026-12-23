@@ -11,7 +11,7 @@
       "Value": 2,
       "Frequency": "once",
       "Stacks": 1,
-      "Duration_Unit": "turn",
+      "Duration_Unit": "attack",
       "Infinite": false,
       "Restore": true,
       "Ignore_DEF": false,

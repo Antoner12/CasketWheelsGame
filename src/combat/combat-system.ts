@@ -190,17 +190,17 @@ export class CombatSystem {
     return true;
   }
 
-  forceModifier(modifier: Modifier): boolean {
-    if (!this.turn.canStart || this.turnState[modifier]) return false;
-    this.turnState = { ...this.turnState, [modifier]: true };
+  toggleDebugModifier(modifier: Modifier): boolean {
+    if (!this.turn.canStart) return false;
+    this.turnState = { ...this.turnState, [modifier]: !this.turnState[modifier] };
     return true;
   }
 
-  castAbility(ability: SpecialAction | StunAction) {
+  castAbility(ability: SpecialAction | StunAction, multiplier: 1 | 2 | 3 = 1) {
     if (!this.turn.canStart) return null;
-    if ('effects' in ability) return this.applyEffectSet(ability.effects(this.state, 1));
+    if ('effects' in ability) return this.applyEffectSet(ability.effects(this.state, multiplier), multiplier);
     this.currentState = Object.freeze({
-      ...this.state, stunSpinsRemaining: this.state.stunSpinsRemaining + ability.duration,
+      ...this.state, stunSpinsRemaining: this.state.stunSpinsRemaining + ability.duration * (ability.scaleWithCombo ? multiplier : 1),
     });
     return [];
   }
@@ -323,9 +323,9 @@ export class CombatSystem {
     return this.applyEffectSet([definition]);
   }
 
-  applyEffectSet(definitions: readonly EffectDefinition[]) {
+  applyEffectSet(definitions: readonly EffectDefinition[], multiplier = 1) {
     if (!this.turn.canStart) return null;
-    const frame = applyEffects(this.state, definitions);
+    const frame = applyEffects(this.state, definitions, multiplier);
     this.updateParticipants(frame.state);
     return frame.events;
   }
