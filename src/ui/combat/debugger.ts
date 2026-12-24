@@ -12,7 +12,7 @@ import type { EffectActions } from './effect-editor';
 import type { SymbolFaces } from './reels';
 import './debugger.css';
 
-import { createAbilityPicker, type AbilityActions } from './ability-picker';
+import { createAbilityPicker, createSpecialEditor, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
   toggleDebugModifier: (modifier: Modifier) => void;
@@ -332,6 +332,8 @@ export function mountCombatDebugger(
 
   const editor = createEffectEditor(actions);
   const picker = createAbilityPicker(actions);
+  const specials = createSpecialEditor(actions);
+  editor.element.querySelector('form')!.after(specials.form);
   element.querySelector('#smp-panel')!.append(picker, editor.element);
   const controls = createBattleControls(actions);
   playerStats.element.append(controls.healPlayer);
@@ -396,6 +398,7 @@ export function mountCombatDebugger(
       phase.textContent = phaseNames[turn.phase];
       modifiers.forEach(render => render(turn));
       picker.disabled = !turn.canStart;
+      specials.render(state, turn.canStart);
       rerolls.textContent = String(turn.rerollCount);
       cost.textContent = `${turn.reroll.cost} BLD`;
       playerStats.render(state.player, state.baseStats.player, busy);

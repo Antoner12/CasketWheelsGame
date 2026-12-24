@@ -1,0 +1,8 @@
+{
+  "ID": "Reflection",
+  "Name": "Отражение",
+  "Type": "Special",
+  "Mechanic": "Reflection",
+  "Combo": true,
+  "Icon": "🪞"
+}

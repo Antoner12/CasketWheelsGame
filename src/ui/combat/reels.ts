@@ -1,4 +1,4 @@
-import type { SpecialAction, StunAction } from '../../combat/combat-system';
+import type { CombatAbility } from '../../combat/combat-system';
 import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
 import { playAnimation, reducedMotion, wait } from './animation';
 
@@ -24,8 +24,8 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
 
 export type SymbolFaces = typeof symbolFaces;
 
-export function encounterFaces(casket?: StunAction | SpecialAction, enemy?: SpecialAction, location?: SpecialAction, character?: SpecialAction | StunAction): SymbolFaces {
-  const withIcon = (face: SymbolFace, source?: SpecialAction | StunAction) => source ? { ...face, glyph: source.icon } : face;
+export function encounterFaces(casket?: CombatAbility, enemy?: CombatAbility, location?: CombatAbility, character?: CombatAbility): SymbolFaces {
+  const withIcon = (face: SymbolFace, source?: CombatAbility) => source ? { ...face, glyph: source.icon } : face;
   return {
     ...symbolFaces,
     CASKET: withIcon(symbolFaces.CASKET, casket),

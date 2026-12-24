@@ -98,8 +98,8 @@ export function createEffectEditor(actions: EffectActions) {
       </fieldset>
     </form>
     <section data-queue hidden><h4>Мультиэффекты</h4><ol class="effect-editor__list"></ol></section>
-    <h4>Активные эффекты</h4>
-    <p>Нет активных эффектов</p>
+    <h4>Активные СМП</h4>
+    <p>Нет активных СМП</p>
     <ul class="effect-editor__list"></ul>
     <h4>Порции щита · SHLD</h4>
     <div class="shield-list"></div>`;

@@ -647,3 +647,18 @@
 }
 
 .debugger-forces__missing button { pointer-events: none; }
+
+.special-editor { margin-block: 12px; }
+.special-editor .menu-button { grid-column: 1 / -1; }
+@container (max-width: 500px) {
+  .special-editor .effect-editor__fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .special-editor label:first-child { grid-column: 1 / -1; }
+}
+.special-editor output:not(:empty) {
+  display: block;
+  margin-top: 8px;
+  white-space: pre-line;
+  font-size: .82rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}

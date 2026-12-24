@@ -84,9 +84,15 @@ export class CombatScene extends Phaser.Scene {
           this.renderCombat();
         },
         abilities: [...library.abilities.values()],
+        grant: (id, target, stacks) => {
+          const ability = resolveAbility(library, id, 'player');
+          if (ability && 'mechanic' in ability && this.combat.grantSpecial(ability, target, stacks)) {
+            this.renderCombat();
+          }
+        },
         cast: (id, caster, multiplier) => {
           const ability = resolveAbility(library, id, caster);
-          if (!ability || ('mechanic' in ability && caster !== 'player')) return;
+          if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
           const events = this.combat.castAbility(ability, multiplier);
           this.renderCombat();
           if (events?.length) this.view.showEdits(events);

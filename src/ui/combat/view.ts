@@ -4,7 +4,7 @@ import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
 import type { TurnActions } from './turn-controls';
 import type { EffectEvent } from '../../combat/over-time';
-import { describeApplication, describeTick } from './effect-labels';
+import { describeApplication, describeTick, impactLabels } from './effect-labels';
 import type { SymbolFaces } from './reels';
 import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
 import { populateArena, type CombatSprites } from './fighter';
@@ -39,8 +39,12 @@ function observeTitle(title: HTMLHeadingElement) {
   return observer;
 }
 
-function logText({ action, multiplier, xpGain, bldGain }: SpinEffect, compact: boolean): string {
+function logText(effect: SpinEffect, compact: boolean): string {
+  const { action, multiplier, xpGain, bldGain, cancelled, impact, reflections } = effect;
   const face = symbolFaces[action];
+  if (cancelled) return `${face.code} ×${multiplier} · Отменено`;
+  if (impact) return `${impactLabels[impact.kind].name} ×${impact.stacks}`;
+  if (reflections) return `${face.code} ×${multiplier} · 🪞 ×${reflections}`;
   if (compact) {
     const gain = xpGain || bldGain;
     return `${face.code} ×${multiplier}${gain ? ` (+${gain})` : ''}`;
@@ -139,11 +143,17 @@ export function mountCombatView(
   }
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
+    if (effect.cancelled) return showNotice(arena, 'Отменено', 'tick', signal);
+    if (effect.impact) {
+      const { icon, name } = impactLabels[effect.impact.kind];
+      return showNotice(arena, `${icon} ${name} ×${effect.impact.stacks}`, 'ability', signal);
+    }
     if (effect.stunSpins > 0) {
       await playStunCharge(arena, casket, opponent, effect.state.stunSpinsRemaining, signal);
       return;
     }
     await Promise.all([
+      effect.reflections && showNotice(arena, '🪞 Отражено', 'tick', signal),
       showHpEffect(player, opponent, effect, signal),
       showReward(player, effect, signal),
     ]);
@@ -254,7 +264,7 @@ export function mountCombatView(
         parts[group].classList.add('combat-log__active');
         const style = result.effects[group].action === 'ENV' ? 'environment' : 'ability';
         await Promise.all([
-          showNotice(arena, `${icon} ${message}`, style, signal),
+          showNotice(arena, `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
           showChanges(player, opponent, events, signal),
         ]);
         if (signal.aborted) return;

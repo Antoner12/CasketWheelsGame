@@ -1,4 +1,5 @@
-import { effectIcon } from './effect-labels';
+import { impactKinds } from '../../combat/impacts';
+import { effectIcon, badgeIcon, impactLabels } from './effect-labels';
 import type { CombatState } from '../../combat/combat-system';
 import type { Modifier, TurnInfo } from '../../combat/turn';
 import { createButton } from '../button';
@@ -60,17 +61,28 @@ export function createTurnControls(actions: TurnActions) {
   const wager = createModifier('wager', actions);
   const frenzy = createModifier('frenzy', actions);
   let displayed: CombatState['activeEffects'] | undefined;
+  let shownImpacts: CombatState['impacts'] | undefined;
   abilities.append(wager.button, frenzy.button);
 
   const spin = createButton({ label: 'Крутить', style: 'primary' });
   spin.classList.add('spin-button');
   return {
     tray, enemyTray, abilities, spin,
-    render(turn: TurnInfo, { status, activeEffects }: CombatState) {
-      if (displayed !== activeEffects) {
+    render(turn: TurnInfo, { status, activeEffects, impacts }: CombatState) {
+      if (displayed !== activeEffects || shownImpacts !== impacts) {
+        shownImpacts = impacts;
         displayed = activeEffects;
         tray.replaceChildren(wager.badge, frenzy.badge);
         enemyTray.replaceChildren();
+        for (const role of ['player', 'opponent'] as const) {
+          for (const kind of impactKinds) {
+            const count = impacts[role][kind];
+            if (!count) continue;
+            const { icon, name } = impactLabels[kind];
+            const badge = badgeIcon(icon, count, name + ' · ' + count, kind === 'Cancel');
+            (role === 'player' ? tray : enemyTray).append(badge);
+          }
+        }
         for (const effect of activeEffects) {
           (effect.target === 'player' ? tray : enemyTray).append(effectIcon(effect));
         }

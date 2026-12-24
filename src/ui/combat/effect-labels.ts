@@ -30,25 +30,39 @@ export function statusText(effect: ActiveEffect) {
   return `${effect.name}\n${stat} ${signed(magnitude(effect))}${extra}`;
 }
 
+export const impactLabels = {
+  Cancel: { icon: '✖', name: 'Отмена' },
+  Reflection: { icon: '🪞', name: 'Отражение' },
+};
+
 export function effectIcon(effect: ActiveEffect) {
+  return badgeIcon(attributes[effect.attribute].icon, effect.stacks, statusText(effect), effect.value < 0);
+}
+
+export function badgeIcon(icon: string, stacks: number, title: string, negative: boolean) {
   const badge = document.createElement('button');
   badge.type = 'button';
   badge.className = 'effect-icon';
-  badge.dataset.sign = effect.value < 0 ? 'negative' : 'positive';
-  const { icon } = attributes[effect.attribute];
+  badge.dataset.sign = negative ? 'negative' : 'positive';
   const info = document.createElement('span');
   info.className = 'effect-tooltip';
-  info.textContent = statusText(effect);
+  info.textContent = title;
   badge.setAttribute('aria-label', info.textContent);
   const count = document.createElement('strong');
-  count.textContent = String(effect.stacks);
+  count.textContent = String(stacks);
   badge.append(icon, count, info);
   badge.onclick = () => badge.focus({ preventScroll: true });
   badge.onkeydown = (event) => { if (event.key === 'Escape') badge.blur(); };
   return badge;
 }
 
-function describe({ effect, kind, change, shieldChange }: EffectEvent) {
+function describe(event: EffectEvent) {
+  const text = event.reflections && !event.shieldChange
+    ? signed(event.hpChange) + ' HP' : describeChange(event);
+  return event.reflections ? '🪞 ' + text : text;
+}
+
+function describeChange({ effect, kind, change, shieldChange }: EffectEvent) {
   if (shieldChange) return `${signed(shieldChange)} SHLD`;
   const label = attributes[effect.attribute].label;
   const amount = `${signed(change)} ${label}`;
@@ -65,7 +79,7 @@ function describe({ effect, kind, change, shieldChange }: EffectEvent) {
 
 export function describeApplication(events: readonly EffectEvent[]) {
   const forRole = (role: ActiveEffect['target']) =>
-    events.filter((e) => e.effect.target === role).map(describe).join(', ');
+    events.filter((e) => e.recipient === role).map(describe).join(', ');
   const player = forRole('player');
   const enemy = forRole('opponent');
   if (!enemy) return player;
@@ -75,6 +89,6 @@ export function describeApplication(events: readonly EffectEvent[]) {
 
 export function describeTick(event: EffectEvent, showName = true) {
   const text = describe(event);
-  const target = event.effect.target === 'opponent' ? 'врагу ' : '';
+  const target = event.recipient === 'opponent' ? 'врагу ' : '';
   return text && `${attributes[event.effect.attribute].icon} ${showName ? event.effect.name + ' · ' : ''}${target}${text}`;
 }
