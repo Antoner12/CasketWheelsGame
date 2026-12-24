@@ -1,0 +1,11 @@
+{
+  "ID": "Fancy_Casket",
+  "Name": "Украшенный гроб",
+  "STR": 2,
+  "DEF": 2,
+  "LCK": 3,
+  "Sprite": "FancyCasket.png",
+  "Ability": "Stun_2",
+  "Special_Name": null,
+  "Flavor_Text": "Украшение любых похорон"
+}

@@ -166,6 +166,7 @@ test('malformed cards fail before selection', () => {
   invalid(f => { f['enemies/copy.json'] = f['enemies/Dummy.json']; }, /Duplicate ID/);
   invalid(f => { f['enemies/Dog1.json'].Ability = 'absent'; }, /Dog1.*absent/);
   invalid(f => { f['characters/Scel1.json'].STR = '2'; }, /Scel1.json.*STR/);
+  invalid(f => { f['abilities/Stun_2.json'].StunSlotsMultiplier = 0; }, /StunSlotsMultiplier/);
   invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Parameter = 'Max_HP'; }, /GraveMiasm.json.*Parameter/);
   invalid(f => { f['abilities/ScaryBark.json'].Effects[0].Parameter = 'XP'; }, /Dog1.*XP/);
   invalid(f => { f['abilities/GraveMiasm.json'].Effects[0].Stacks = 0; }, /Stacks/);
@@ -242,7 +243,7 @@ test('direct casts use the selected caster and do not consume a turn', () => {
   assert.equal(b.state.player.shld, 0);
   assert.equal(b.state.activeEffects[0].target, 'opponent');
   assert.equal(b.state.activeEffects[0].stacks, 2);
-  b.castAbility(resolveAbility(library, 'Stun', 'player'));
+  b.castAbility(resolveAbility(library, 'Stun_1', 'player'));
   assert.equal(b.slotMode, 'stun');
   assert.ok(b.startSpin(['XP', 'XP', 'XP']));
   assert.equal(b.toggleDebugModifier('wager'), false);
@@ -284,4 +285,26 @@ test('ABI uses character icon, luck and the regular combo and wager rules', () =
   assert.equal(result.applications[0].icon, library.abilities.get('GhostShld').Icon);
   assert.equal(b.state.player.shld, 18);
   assert.equal(b.state.opponent.shld, 0);
+});
+
+test('mixed stun casts use their own multipliers in application order and reset cleanly', () => {
+  const b = createTestBattle();
+  const cast = (id, combo) => b.castAbility(resolveAbility(library, id, 'player'), combo);
+  cast('Stun_2', 2);
+  cast('Stun_3', 1);
+  cast('Stun_1', 1);
+  assert.equal(b.state.stunSpinsRemaining, 4);
+  for (const bonus of [3, 3, 5, 1]) {
+    assert.equal(play(b, 'XP').effects[0].xpGain, 3 * bonus);
+  }
+  assert.equal(b.slotMode, 'normal');
+  for (const keepStats of [true, false]) {
+    cast('Stun_3', 3);
+    b.restart({ keepStats });
+    assert.deepEqual(b.state.stunQueue, []);
+    assert.equal(b.slotMode, 'normal');
+  }
+  cast('Stun_2', 2);
+  b.escape();
+  assert.deepEqual(b.state.stunQueue, []);
 });

@@ -270,6 +270,7 @@ export function mountCombatDebugger(
           <div><dt>Effective LCK</dt><dd data-metric="effective-luck"></dd></div>
           <div><dt>Режим</dt><dd data-metric="mode"></dd></div>
           <div><dt>Оглушение, спины</dt><dd data-metric="stun"></dd></div>
+          <div><dt>Бонус слотов</dt><dd data-metric="stun-bonus"></dd></div>
         </dl>
         <table class="debugger-probabilities">
           <thead><tr><th scope="col">Символ</th><th scope="col">Вес</th><th scope="col">Шанс</th></tr></thead>
@@ -383,6 +384,7 @@ export function mountCombatDebugger(
   const effectiveLuck = element.querySelector('[data-metric="effective-luck"]')!;
   const mode = element.querySelector('[data-metric="mode"]')!;
   const stun = element.querySelector('[data-metric="stun"]')!;
+  const stunBonus = element.querySelector('[data-metric="stun-bonus"]')!;
   const table = element.querySelector('tbody')!;
 
   workspace.append(element);
@@ -405,6 +407,7 @@ export function mountCombatDebugger(
       effectiveLuck.textContent = String(distribution.effectiveLuck);
       mode.textContent = modeNames[distribution.mode];
       stun.textContent = String(state.stunSpinsRemaining);
+      stunBonus.textContent = state.stunQueue.length ? '×' + state.stunQueue[0].slotsMultiplier : '—';
       table.replaceChildren(...distribution.entries.map(({ symbol, weight, probability }) => {
         const row = document.createElement('tr');
         row.dataset.symbol = symbol;

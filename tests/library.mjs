@@ -12,7 +12,7 @@ export const files = Object.fromEntries(readdirSync(dir, { recursive: true })
 export const library = loadLibrary(files);
 export const testCombatants = testBattle(library).participants;
 
-export function createTestBattle(character, enemy) {
-  const { participants, location } = testBattle(library, character, enemy);
+export function createTestBattle(character, enemy, casket) {
+  const { participants, location } = testBattle(library, character, enemy, casket);
   return new CombatSystem(participants.player, participants.opponent, location);
 }

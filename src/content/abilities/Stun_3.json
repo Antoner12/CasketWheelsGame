@@ -1,0 +1,10 @@
+{
+  "ID": "Stun_3",
+  "Name": "Оглушение III",
+  "Type": "Special",
+  "Mechanic": "stun",
+  "Duration": 1,
+  "Combo": true,
+  "Icon": "⚰️",
+  "StunSlotsMultiplier": 5
+}

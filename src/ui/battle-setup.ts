@@ -1,5 +1,5 @@
 import type { Library } from '../content/library';
-import { testBattle } from '../encounters/test-battle';
+import { defaults, testBattle } from '../encounters/test-battle';
 import { createButton } from './button';
 import { populateArena } from './combat/fighter';
 import { signed } from './combat/effect-labels';
@@ -37,7 +37,10 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
 
   function picker(name: string, cards: ReadonlyMap<string, { Name: string }>, selected: string) {
     const select = screen.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
-    for (const [id, card] of cards) select.add(new Option(card.Name, id));
+    for (const [id, card] of cards) {
+      const first = name === 'casket' && id === defaults.casket;
+      select.add(new Option(card.Name, id), first ? 0 : null);
+    }
     select.value = selected;
     select.onchange = update;
     return select;

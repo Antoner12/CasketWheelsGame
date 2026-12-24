@@ -1,9 +1,0 @@
-{
-  "ID": "Stun",
-  "Name": "Оглушение",
-  "Type": "Special",
-  "Mechanic": "stun",
-  "Duration": 1,
-  "Combo": true,
-  "Icon": "⚰️"
-}

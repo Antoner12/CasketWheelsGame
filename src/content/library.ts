@@ -67,7 +67,10 @@ function ability(data: Row) {
   const Icon = text(data, 'Icon');
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
-    return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic: choice(data, 'Mechanic', ['stun']), Duration: integer(data, 'Duration', 1) };
+    return {
+      Icon, Type, Combo: flag(data, 'Combo'), Mechanic: choice(data, 'Mechanic', ['stun']),
+      Duration: integer(data, 'Duration', 1), StunSlotsMultiplier: integer(data, 'StunSlotsMultiplier', 1),
+    };
   }
   if (!Array.isArray(data.Effects) || !data.Effects.length) throw Error('Effects');
   return { Icon, Type, Effects: data.Effects.map(effect) };

@@ -19,7 +19,10 @@ export function resolveAbility(library: Library, id: string | null, caster: Comb
   if (!id) return;
   const card = get(library.abilities, id);
   const info = { name: card.Name, icon: card.Icon };
-  if (card.Type === 'Special') return { ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic, duration: card.Duration };
+  if (card.Type === 'Special') return {
+    ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic,
+    duration: card.Duration, stunSlotsMultiplier: card.StunSlotsMultiplier,
+  };
   return {
     ...info,
     effects: () => card.Effects.map((e, index) => ({

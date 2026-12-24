@@ -1,0 +1,11 @@
+{
+  "ID": "Luxury_Casket",
+  "Name": "Гроб Делюкс",
+  "STR": 5,
+  "DEF": 5,
+  "LCK": 5,
+  "Sprite": "LuxuryCasket.png",
+  "Ability": "Stun_3",
+  "Special_Name": null,
+  "Flavor_Text": "Тяжелый люкс"
+}
