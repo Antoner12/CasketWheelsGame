@@ -1,0 +1,10 @@
+{
+  "ID": "Stun_2",
+  "Name": "Оглушение II",
+  "Type": "Special",
+  "Mechanic": "stun",
+  "Duration": 1,
+  "Combo": true,
+  "Icon": "⚰️",
+  "StunSlotsMultiplier": 3
+}

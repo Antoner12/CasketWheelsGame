@@ -67,7 +67,12 @@ function ability(data: Row) {
   const Icon = text(data, 'Icon');
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
-    return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic: choice(data, 'Mechanic', ['stun']), Duration: integer(data, 'Duration', 1) };
+    const Mechanic = choice(data, 'Mechanic', ['stun', 'Cancel', 'Reflection']);
+    if (Mechanic !== 'stun') return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
+    return {
+      Icon, Type, Combo: flag(data, 'Combo'), Mechanic,
+      Duration: integer(data, 'Duration', 1), StunSlotsMultiplier: integer(data, 'StunSlotsMultiplier', 1),
+    };
   }
   if (!Array.isArray(data.Effects) || !data.Effects.length) throw Error('Effects');
   return { Icon, Type, Effects: data.Effects.map(effect) };
@@ -138,8 +143,9 @@ export function loadLibrary(files: Record<string, unknown>): Library {
       if (!entry.Ability) continue;
       const source = library.abilities.get(entry.Ability);
       if (!source) throw Error(`${entry.ID} — unknown ability ${entry.Ability}`);
-      if (kind === 'items' || kind === 'characters') continue;
-      if (source.Type === 'Special' && kind !== 'caskets') throw Error(`${entry.ID} — stun requires a casket`);
+      if (kind === 'items') continue;
+      if (source.Type === 'Special' && kind === 'locations') throw Error(`${entry.ID} — location has no caster`);
+      if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
       if (source.Type === 'SMP') for (const e of source.Effects) {
         if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
         const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';

@@ -6,7 +6,7 @@
   "DEF": 0,
   "LCK": 1,
   "Sprite": "Dog1.png",
-  "Ability": "ScBa",
+  "Ability": "ScaryBark",
   "Tvor_Name": "Собакой",
   "Flavor_Text": "И лает, и кусает"
 }

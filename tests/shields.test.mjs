@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestBattle } from './library.mjs';
+import { createTestBattle, createUnshieldedElder } from './library.mjs';
 import { statusText } from '../src/ui/combat/effect-labels.ts';
 import { applyEffects, magnitude } from '../src/combat/over-time.ts';
 
@@ -145,7 +145,7 @@ test('a set executes in order and checks outcome once, without consuming turns',
 });
 
 test('LifeStrike repeats both effects under Wager, fixed stacks despite Frenzy, one clock', () => {
-  const b = createTestBattle('ElderScel', 'StrDummy');
+  const b = createUnshieldedElder('StrDummy');
   b.updateOpponent({ currentHp: 460 });
   b.updatePlayer({ bld: 50 });
   b.applyEffect(effect('guard', 1));
@@ -203,4 +203,51 @@ test('damage breaks finite and infinite portions without refilling on decay or l
   b.applyEffect(effect('newer', 7));
   b.removeEffect('ward', 'player');
   assert.deepEqual(chunks(b), [['newer', 7]]);
+});
+
+test('innate shield uses equipped DEF once for both combatants, without an active effect', () => {
+  const b = createTestBattle('ElderScel', 'StrDummy', 'Luxury_Casket');
+  for (const [entity, def, amount] of [[b.state.player, 55, 11], [b.state.opponent, 10, 2]]) {
+    assert.equal(entity.def, def);
+    assert.equal(entity.shld, amount);
+    assert.equal(entity.shieldChunks.length, 1);
+    const [chunk] = entity.shieldChunks;
+    assert.deepEqual([chunk.source, chunk.initial, chunk.remaining, chunk.temporary],
+      ['Врожденный щит', amount, amount, false]);
+  }
+  assert.deepEqual(b.state.activeEffects, []);
+  assert.equal(b.history.length, 0);
+  b.updatePlayer({ def: 60 });
+  b.updateOpponent({ def: 0 });
+  assert.deepEqual([b.state.player.shld, b.state.opponent.shld], [11, 2]);
+  b.applyEffect(effect('guard', 3));
+  b.applyEffect(hit(5));
+  assert.deepEqual(chunks(b), [['Врожденный щит', 9]]);
+  assert.equal(b.state.player.currentHp, 525);
+  play(b, 'ATK');
+  assert.equal(b.state.opponent.shld, 0);
+  assert.equal(b.state.opponent.currentHp, 500);
+  b.updateOpponent({ def: 15 });
+  assert.equal(b.state.opponent.shld, 0);
+});
+
+test('each new fight takes complete groups of five DEF, excluding expired bonuses and old shields', () => {
+  const b = createTestBattle('ElderScel', 'StrDummy', 'Luxury_Casket');
+  for (const [def, amount] of [[4, 0], [5, 1], [9, 1], [10, 2], [60, 12]]) {
+    b.updatePlayer({ def });
+    b.updateOpponent({ def });
+    b.applyEffect(effect('armor', 5, { attribute: 'def', target: 'both', restore: true }));
+    assert.equal(b.state.player.def, def + 5);
+    b.applyEffect(effect('barrier', 3, { target: 'both' }));
+    b.restart({ keepStats: true });
+    for (const entity of [b.state.player, b.state.opponent]) {
+      assert.equal(entity.def, def);
+      assert.equal(entity.shld, amount);
+      assert.equal(entity.shieldChunks.length, amount ? 1 : 0);
+    }
+  }
+  b.updateOpponent({ currentHp: 0 });
+  assert.deepEqual([b.state.player.shld, b.state.opponent.shld], [0, 0]);
+  b.restart();
+  assert.deepEqual([b.state.player.shld, b.state.opponent.shld], [11, 2]);
 });

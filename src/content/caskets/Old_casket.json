@@ -5,7 +5,7 @@
   "DEF": 0,
   "LCK": 1,
   "Sprite": "CasketDummy.png",
-  "Ability": "Stun",
+  "Ability": "Stun_1",
   "Special_Name": null,
-  "Flavor_Text": "Ездит — уже повезло"
+  "Flavor_Text": "Ездит - уже повезло"
 }

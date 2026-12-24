@@ -47,6 +47,9 @@ export interface EffectEvent {
   readonly change: number;
   readonly shieldChange: number;
   readonly hpChange: number;
+  /** Actual recipient of this change. The effect itself stays on its original target. */
+  readonly recipient: CombatRole;
+  readonly reflections: number;
 }
 
 export interface EffectFrame<S extends EffectState> {
@@ -85,8 +88,10 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
   const { target, attribute, restore, accumulated, contribution, ignoreDef, frequency } = effect;
   const ending = kind === 'expire' || kind === 'remove';
   const instant = frequency === 'once' && !restore;
+  const initial = state;
   const previous = state[target];
-  const before = previous.currentHp;
+  let recipient = target;
+  let reflections = 0;
   let change = 0;
   let delta = 0;
   let reverting = false;
@@ -100,9 +105,12 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
     // Adjust only this modifier's share. Armor applies once to the total,
     // never to each stack or to the reversal of a previous adjustment.
     const raw = magnitude(effect);
-    const desired = attribute === 'currentHp' && raw < 0
+    const intercept = attribute === 'currentHp' && raw < 0 && kind !== 'decay' && state.impacts[target].Reflection > 0;
+    const desired = attribute === 'currentHp' && raw < 0 && !intercept
       ? -damageAfterDefense(-raw, previous, ignoreDef) : raw;
-    delta = desired - contribution;
+    // A reflected grant carries only new raw damage, never a reversible modifier.
+    delta = intercept ? (kind === 'apply' ? raw : raw - magnitude(state.activeEffects.find(e => same(e, effect.id, target))!))
+      : desired - contribution;
     if (kind === 'decay') {
       // A capped change may already be smaller than the new target.
       if (Math.sign(delta) === Math.sign(raw)) delta = 0;
@@ -134,7 +142,9 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
     const result = changeAttribute(state, target, attribute, delta, ignoreDef || frequency === 'once' && restore, reverting);
     state = result.state;
     change = result.change;
-    if (!ending) {
+    recipient = result.recipient ?? target;
+    reflections = result.reflections ?? 0;
+    if (!ending && !reflections) {
       effect = { ...effect, accumulated: accumulated + change, contribution: contribution + (result.contribution ?? change) };
     }
   }
@@ -146,7 +156,11 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
   else if (index >= 0) active[index] = effect;
   else if (!instant) active.push(effect);
 
-  const event = Object.freeze({ kind, effect, change, shieldChange: state[target].shld - previous.shld, hpChange: state[target].currentHp - before });
+  const event = Object.freeze({
+    kind, effect, change, recipient, reflections,
+    shieldChange: state[recipient].shld - initial[recipient].shld,
+    hpChange: state[recipient].currentHp - initial[recipient].currentHp,
+  });
   return { state: replace(state, active), event };
 }
 

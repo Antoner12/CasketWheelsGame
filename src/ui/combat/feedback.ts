@@ -80,7 +80,7 @@ export async function showHpEffect(player: Fighter, opponent: Fighter, result: S
   const target = [player, opponent].find((fighter) => fighter.id === result.targetId);
   if (!target) return;
 
-  const attack = result.action === 'ATK' || result.action === 'POWER_ATK' || result.action === 'DMG';
+  const attack = !result.reflections && (result.action === 'ATK' || result.action === 'POWER_ATK' || result.action === 'DMG');
   await Promise.all([
     result.shieldChange ? showFloat(target, signed(result.shieldChange) + ' SHLD', 'reward', signal)
       : showHpChange(target, result.hpChange, signal),
@@ -96,34 +96,38 @@ export async function showEscapePenalty(player: Fighter, opponent: Fighter, pena
   await Promise.all([
     showFloat(player, lossText(penalty.hpLoss, 'HP'), 'hp-loss', signal),
     showFloat(player, lossText(penalty.bldLoss, 'BLD'), 'blood-loss', signal),
-    !reducedMotion() && lunge(opponent, -15, signal),
-    !reducedMotion() && react(player, false, signal),
+    !penalty.reflectedHit && !reducedMotion() && lunge(opponent, -15, signal),
+    !penalty.reflectedHit && !reducedMotion() && react(player, false, signal),
+    penalty.reflectedHit && (penalty.reflectedHit.shieldChange
+      ? showFloat(opponent, signed(penalty.reflectedHit.shieldChange) + ' SHLD', 'reward', signal)
+      : showHpChange(opponent, penalty.reflectedHit.hpChange, signal)),
   ]);
 }
 
 export async function showChanges(
   player: Fighter, opponent: Fighter, events: readonly EffectEvent[], signal: AbortSignal,
 ) {
-  // Combine simultaneous shield changes per fighter so the numbers don't overlap.
-  const floats: Promise<void>[] = [];
-  for (const fighter of [player, opponent]) {
-    const role = fighter === player ? 'player' : 'opponent';
-    const total = events.reduce((n, e) => n + (e.effect.target === role ? e.shieldChange : 0), 0);
-    if (total) floats.push(showFloat(fighter, signed(total) + ' SHLD', 'reward', signal));
-  }
-  await Promise.all([...floats, ...events.map(({ kind, effect, change, hpChange, shieldChange }) => {
-    const target = effect.target === 'player' ? player : opponent;
-    if (shieldChange) return;
-    const hit = effect.attribute === 'currentHp' && effect.value < 0 &&
-      (kind === 'tick' || (kind === 'apply' && effect.frequency === 'once'));
-    if (hpChange || hit) return showHpChange(target, hpChange, signal);
-    if (effect.attribute === 'xp' || effect.attribute === 'bld') {
-      return showReward(target, {
-        xpGain: effect.attribute === 'xp' ? change : 0,
-        bldGain: effect.attribute === 'bld' ? change : 0,
-      }, signal);
+  // Two packets can land on one fighter after a reflection. Show them in order.
+  await Promise.all([player, opponent].map(async target => {
+    const role = target === player ? 'player' : 'opponent';
+    for (const event of events) {
+      if (signal.aborted) return;
+      if (event.recipient !== role) continue;
+      const { effect, kind, change, hpChange, shieldChange } = event;
+      const hit = effect.attribute === 'currentHp' && effect.value < 0 &&
+        (kind === 'tick' || (kind === 'apply' && effect.frequency === 'once'));
+      if (shieldChange) {
+        await showFloat(target, signed(shieldChange) + ' SHLD', 'reward', signal);
+      } else if (hpChange || hit) {
+        await showHpChange(target, hpChange, signal);
+      } else if (effect.attribute === 'xp' || effect.attribute === 'bld') {
+        await showReward(target, {
+          xpGain: effect.attribute === 'xp' ? change : 0,
+          bldGain: effect.attribute === 'bld' ? change : 0,
+        }, signal);
+      }
     }
-  })]);
+  }));
 }
 
 export async function showNotice(

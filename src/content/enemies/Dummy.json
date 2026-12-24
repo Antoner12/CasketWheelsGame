@@ -6,7 +6,7 @@
   "DEF": 0,
   "LCK": 1,
   "Sprite": "Enemy_entity1.png",
-  "Ability": "GrMi",
+  "Ability": "GraveMiasm",
   "Tvor_Name": "Дамми Врагом",
   "Flavor_Text": "Тестовый дурашка"
 }

@@ -1,8 +1,9 @@
 export const slotWeights = {
   normal: {
-    ATK: 300,
+    ATK: 400,
     CASKET: 50,
-    DMG: 300,
+    ABI: 50,
+    DMG: 400,
     ENEMY_ABILITY: 50,
     ENV: 50,
   },

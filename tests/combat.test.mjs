@@ -39,6 +39,8 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       player: { str: 2, lck: 1, atk: 2, def: 1, maxHp: 10 },
       opponent: { lck: 1, atk: 2, def: 0, maxHp: 10 },
     },
+    impacts: { player: { Cancel: 0, Reflection: 0 }, opponent: { Cancel: 0, Reflection: 0 } },
+    stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
   });
@@ -84,22 +86,22 @@ test('earns and spends one stat point per 10 XP across STR, LCK and DEF', () => 
 });
 
 for (const [effectiveLuck, weights] of [
-  [-99, [150, 25, 450, 75, 50]],
-  [-10, [200, 25, 400, 75, 50]],
-  [-6, [240, 25, 360, 75, 50]],
-  [-1, [290, 45, 310, 55, 50]],
-  [0, [300, 50, 300, 50, 50]],
-  [1, [310, 55, 290, 45, 50]],
-  [6, [360, 75, 240, 25, 50]],
-  [10, [400, 75, 200, 25, 50]],
-  [99, [450, 75, 150, 25, 50]],
+  [-99, [150, 25, 650, 75, 50]],
+  [-10, [300, 25, 500, 75, 50]],
+  [-6, [340, 25, 460, 75, 50]],
+  [-1, [390, 45, 410, 55, 50]],
+  [0, [400, 50, 400, 50, 50]],
+  [1, [410, 55, 390, 45, 50]],
+  [6, [460, 75, 340, 25, 50]],
+  [10, [500, 75, 300, 25, 50]],
+  [99, [650, 75, 150, 25, 50]],
 ]) {
   test(`redistributes Normal slot weights at Effective LCK ${effectiveLuck}`, () => {
     const distribution = getSlotDistribution('normal', 150 + effectiveLuck, 150);
     assert.equal(distribution.effectiveLuck, effectiveLuck);
-    assert.equal(distribution.totalWeight, 750);
+    assert.equal(distribution.totalWeight, 950);
     assert.deepEqual(distribution.entries.map(({ weight }) => weight), weights);
-    assert.deepEqual(distribution.entries.map(({ probability }) => probability), weights.map((weight) => weight / 750));
+    assert.deepEqual(distribution.entries.map(({ probability }) => probability), weights.map((weight) => weight / 950));
   });
 }
 
@@ -112,15 +114,15 @@ test('uses the location weight and immediately updates when either LCK changes',
   battle.updatePlayer({ lck: 6 });
   battle.updateOpponent({ lck: 2 });
   assert.equal(battle.slotDistribution.effectiveLuck, 4);
-  assert.equal(battle.slotDistribution.totalWeight, 780);
-  assert.deepEqual(battle.slotDistribution.entries.map(({ weight }) => weight), [340, 70, 260, 30, 80]);
+  assert.equal(battle.slotDistribution.totalWeight, 980);
+  assert.deepEqual(battle.slotDistribution.entries.map(({ weight }) => weight), [440, 70, 360, 30, 80]);
 });
 
 test('draws three independent reels using weighted interval boundaries', () => {
   const distribution = getSlotDistribution('normal', 0, 0);
   for (const [sample, symbol] of [
-    [0, 'ATK'], [300 / 750 - Number.EPSILON, 'ATK'], [300 / 750, 'CASKET'],
-    [350 / 750, 'DMG'], [650 / 750, 'ENEMY_ABILITY'], [700 / 750, 'ENV'],
+    [0, 'ATK'], [400 / 950 - Number.EPSILON, 'ATK'], [400 / 950, 'CASKET'],
+    [450 / 950, 'DMG'], [850 / 950, 'ENEMY_ABILITY'], [900 / 950, 'ENV'],
     [1 - Number.EPSILON, 'ENV'],
   ]) {
     assert.deepEqual(spin(distribution, () => sample), [symbol, symbol, symbol]);
@@ -337,6 +339,8 @@ test('restart with current stats refills HP and clears battle effects and histor
     baseStats, activeEffects: [], bonuses: { player: {}, opponent: {} },
     player: { ...player, currentHp: 15 },
     opponent: { ...opponent, currentHp: 17 },
+    impacts: { player: { Cancel: 0, Reflection: 0 }, opponent: { Cancel: 0, Reflection: 0 } },
+    stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
   });
@@ -376,4 +380,60 @@ test('rejects invalid stats, environmental weight and duplicate IDs', () => {
   const opponent = { id: 'a', name: 'B', atk: 3, maxHp: 10 };
   assert.throws(() => new CombatSystem(player, opponent), /unique IDs/);
   assert.throws(() => new CombatSystem(player, { ...opponent, id: 'b' }, { environmentalWeight: -1 }), RangeError);
+});
+
+for (const [id, stats, bonus] of [
+  ['Old_casket', [2, 1, 1], 1],
+  ['Fancy_Casket', [4, 3, 3], 3],
+  ['Luxury_Casket', [7, 6, 5], 5],
+]) {
+  test(id + ' adds its stats and scales only stun rewards and bonus damage', () => {
+    const b = createTestBattle('Scel1', 'StrDummy', id);
+    const p = b.state.player;
+    assert.deepEqual([p.str, p.def, p.lck], stats);
+    assert.deepEqual([p.atk, p.currentHp, p.maxHp], [p.str, p.str * 5, p.str * 5]);
+    // Use identical luck for every casket to isolate the multiplier from equipment.
+    b.updatePlayer({ lck: 5 });
+    b.updateOpponent({ def: 2 });
+    assert.equal(forced(b, 'ATK', 1).effects[0].shieldChange, -2);
+    const normal = getSlotDistribution('normal', 5, 5);
+    assert.deepEqual(b.slotDistribution, normal);
+    forced(b, 'CASKET', 3);
+    assert.equal(b.state.stunSpinsRemaining, 3);
+    assert.deepEqual(b.slotDistribution, getSlotDistribution('stun', 5, 5));
+    assert.equal(forced(b, 'XP', 1).effects[0].xpGain, bonus);
+    assert.equal(forced(b, 'BLD', 2).effects[0].bldGain, 20 * bonus);
+    assert.equal(forced(b, 'POWER_ATK', 3).effects[0].hpChange, -((p.atk + bonus) * 3 - 2));
+    assert.equal(b.state.player.atk, p.atk);
+    assert.deepEqual(b.state.stunQueue, []);
+    assert.deepEqual(b.slotDistribution, normal);
+    forced(b, 'CASKET', 1);
+    assert.equal(b.state.stunSpinsRemaining, 1);
+    assert.equal(forced(b, 'BLD', 1).effects[0].bldGain, 10 * bonus);
+    assert.equal(b.slotMode, 'normal');
+  });
+}
+
+test('Luxury stun survives reroll, scales all Frenzy groups and spends just one spin', () => {
+  const b = createTestBattle('Scel1', 'StrDummy', 'Luxury_Casket');
+  b.updatePlayer({ bld: 100 });
+  assert.equal(forced(b, 'ATK', 1).effects[0].shieldChange, -2);
+  forced(b, 'CASKET', 2);
+  b.toggleDebugModifier('frenzy');
+  assert.ok(b.startSpin(['BLD', 'BLD', 'BLD']));
+  b.reelStopped(2);
+  assert.ok(b.reroll(['XP', 'BLD', 'POWER_ATK']));
+  b.reelStopped(3);
+  const { effects } = b.acceptSpin();
+  assert.equal(effects[0].xpGain, 5);
+  assert.equal(effects[1].bldGain, 50);
+  assert.equal(effects[2].hpChange, -2);
+  assert.equal(b.state.stunSpinsRemaining, 1);
+  b.completeTurn();
+  b.prepareTurn();
+  b.toggleDebugModifier('wager');
+  assert.equal(forced(b, 'XP', 1).effects[0].xpGain, 10);
+  assert.equal(b.state.player.xp, 15);
+  assert.equal(b.state.player.availableStatPoints, 1);
+  assert.equal(b.slotMode, 'normal');
 });

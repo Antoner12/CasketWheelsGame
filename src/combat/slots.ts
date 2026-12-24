@@ -23,6 +23,7 @@ export function getSlotDistribution(
   playerLuck: number,
   enemyLuck: number,
   environmentalWeight: number = slotWeights.normal.ENV,
+  hasCharacterAbility = false,
 ): SlotDistribution {
   const effectiveLuck = playerLuck - enemyLuck;
   const normal = slotWeights.normal;
@@ -33,6 +34,7 @@ export function getSlotDistribution(
   const weights = mode === 'stun' ? slotWeights.stun : {
     ATK: normal.ATK + attack,
     CASKET: normal.CASKET + ability,
+    ...(hasCharacterAbility ? { ABI: normal.ABI + ability } : {}),
     DMG: normal.DMG - attack,
     ENEMY_ABILITY: normal.ENEMY_ABILITY - ability,
     ENV: environmentalWeight,

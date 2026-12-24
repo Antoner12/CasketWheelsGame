@@ -1,0 +1,22 @@
+{
+  "ID": "GraveMiasm",
+  "Name": "Могильные миазмы",
+  "Type": "SMP",
+  "Icon": "🌫️",
+  "Effects": [
+    {
+      "Name": "Могильные миазмы",
+      "Target": "opponent",
+      "Parameter": "HP",
+      "Value": -2,
+      "Frequency": "everyUnit",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": true,
+      "Combo_Stacking": true,
+      "Restacking": "Duration+Magnitude"
+    }
+  ]
+}

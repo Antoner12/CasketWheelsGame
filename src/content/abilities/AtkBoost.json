@@ -1,0 +1,22 @@
+{
+  "ID": "AtkBoost",
+  "Name": "Прилив сил",
+  "Type": "SMP",
+  "Icon": "💪",
+  "Effects": [
+    {
+      "Name": "Прилив сил",
+      "Target": "self",
+      "Parameter": "ATK",
+      "Value": 2,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "attack",
+      "Infinite": false,
+      "Restore": true,
+      "Ignore_DEF": false,
+      "Combo_Stacking": true,
+      "Restacking": "Duration"
+    }
+  ]
+}

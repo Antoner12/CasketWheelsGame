@@ -1,8 +1,8 @@
-import { effectIcon } from './effect-labels';
-import type { CombatState, EscapePenalty } from '../../combat/combat-system';
+import { impactKinds } from '../../combat/impacts';
+import { effectIcon, badgeIcon, impactLabels } from './effect-labels';
+import type { CombatState } from '../../combat/combat-system';
 import type { Modifier, TurnInfo } from '../../combat/turn';
 import { createButton } from '../button';
-import { lossText } from './feedback';
 
 export interface TurnActions {
   spin: () => void;
@@ -12,8 +12,8 @@ export interface TurnActions {
 }
 
 const modifiers = {
-  wager: { name: 'Wager', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
-  frenzy: { name: 'Frenzy', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
+  wager: { name: 'Ставка', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
+  frenzy: { name: 'Ярость', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 
 function createModifier(key: Modifier, actions: TurnActions) {
@@ -61,23 +61,28 @@ export function createTurnControls(actions: TurnActions) {
   const wager = createModifier('wager', actions);
   const frenzy = createModifier('frenzy', actions);
   let displayed: CombatState['activeEffects'] | undefined;
+  let shownImpacts: CombatState['impacts'] | undefined;
   abilities.append(wager.button, frenzy.button);
 
-  const spin = createButton({ label: 'SPIN', style: 'primary' });
+  const spin = createButton({ label: 'Крутить', style: 'primary' });
   spin.classList.add('spin-button');
-  const escape = createButton({ label: '', onPress: actions.escape });
-  const escapeLabel = document.createTextNode('Сбежать');
-  escape.classList.add('escape-button');
-  const penalty = document.createElement('span');
-  escape.append(escapeLabel, penalty);
-
   return {
-    tray, enemyTray, abilities, spin, escape,
-    render(turn: TurnInfo, { status, activeEffects }: CombatState, losses: EscapePenalty) {
-      if (displayed !== activeEffects) {
+    tray, enemyTray, abilities, spin,
+    render(turn: TurnInfo, { status, activeEffects, impacts }: CombatState) {
+      if (displayed !== activeEffects || shownImpacts !== impacts) {
+        shownImpacts = impacts;
         displayed = activeEffects;
         tray.replaceChildren(wager.badge, frenzy.badge);
         enemyTray.replaceChildren();
+        for (const role of ['player', 'opponent'] as const) {
+          for (const kind of impactKinds) {
+            const count = impacts[role][kind];
+            if (!count) continue;
+            const { icon, name } = impactLabels[kind];
+            const badge = badgeIcon(icon, count, name + ' · ' + count, kind === 'Cancel');
+            (role === 'player' ? tray : enemyTray).append(badge);
+          }
+        }
         for (const effect of activeEffects) {
           (effect.target === 'player' ? tray : enemyTray).append(effectIcon(effect));
         }
@@ -87,18 +92,12 @@ export function createTurnControls(actions: TurnActions) {
       const isReroll = turn.phase === 'spinning' || turn.phase === 'awaiting'
         || (turn.phase === 'applying' && status !== 'escape');
       spin.onclick = isReroll ? actions.reroll : actions.spin;
-      spin.textContent = turn.phase === 'overTime' ? 'OVER-TIME' : isReroll ? `REROLL · ${turn.reroll.cost} BLD` : 'SPIN';
+      spin.textContent = turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
       spin.disabled = isReroll ? turn.reroll.status !== 'available' : !turn.canStart;
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);
       spin.classList.toggle('spin-button--awaiting', turn.phase === 'awaiting');
-      escape.disabled = !turn.canStart;
-      if (turn.canStart) {
-        penalty.textContent = `${lossText(losses.hpLoss, 'HP')} · ${lossText(losses.bldLoss, 'BLD')}`;
-      }
-      escape.hidden = status === 'victory' || status === 'defeat';
-      escape.classList.toggle('escape-button--escaped', status === 'escape');
-      escapeLabel.textContent = status === 'escape' ? 'Потери при побеге' : 'Сбежать';
+      if (status === 'escape') spin.textContent = 'Вы сбежали';
     },
   };
 }

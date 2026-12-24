@@ -1,4 +1,4 @@
-import type { CombatLocation, CombatOpponentInit, CombatPlayerInit, SpecialAction, StunAction } from '../combat/combat-system.ts';
+import type { CombatLocation, CombatOpponentInit, CombatPlayerInit, CombatAbility } from '../combat/combat-system.ts';
 import { resolveTarget } from '../combat/over-time.ts';
 import { createPlayer } from '../combat/entity.ts';
 import type { CombatRole } from '../combat/entity.ts';
@@ -15,11 +15,17 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
   return value;
 }
 
-function resolveAbility(library: Library, id: string | null, caster: CombatRole): SpecialAction | StunAction | undefined {
+export function resolveAbility(library: Library, id: string | null, caster: CombatRole): CombatAbility | undefined {
   if (!id) return;
   const card = get(library.abilities, id);
   const info = { name: card.Name, icon: card.Icon };
-  if (card.Type === 'Special') return { ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic, duration: card.Duration };
+  if (card.Type === 'Special' && card.Mechanic !== 'stun') {
+    return { ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic, caster };
+  }
+  if (card.Type === 'Special') return {
+    ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic,
+    duration: card.Duration, stunSlotsMultiplier: card.StunSlotsMultiplier,
+  };
   return {
     ...info,
     effects: () => card.Effects.map((e, index) => ({
@@ -50,12 +56,18 @@ export function testBattle(library: Library, characterId = defaults.character, e
   const casket = get(library.caskets, casketId);
   const place = get(library.locations, defaults.location);
   const player = {
-    ...combinePlayer(character, casket), casketAbility: resolveAbility(library, casket.Ability, 'player'),
+    ...combinePlayer(character, casket),
+    characterAbility: resolveAbility(library, character.Ability, 'player'),
+    casketAbility: resolveAbility(library, casket.Ability, 'player'),
   } satisfies CombatPlayerInit;
+  const secondaryAbility = resolveAbility(library, enemy.Ability, 'opponent');
+  if (secondaryAbility && 'mechanic' in secondaryAbility && secondaryAbility.mechanic === 'stun') {
+    throw Error('Enemies cannot stun the player');
+  }
   const opponent = {
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,
     maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
-    secondaryAbility: effectSource(library, enemy.Ability),
+    secondaryAbility,
   } satisfies CombatOpponentInit;
   const location: CombatLocation = {
     environmentalWeight: place.Environmental_Weight, onEnvironmental: effectSource(library, place.Ability),

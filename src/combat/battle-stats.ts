@@ -1,7 +1,8 @@
 import { createOpponent, createPlayer, statsFromStrength, withHp, withResources } from './entity.ts';
 import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
 
-import { emptyShield, spendShield } from './shield.ts';
+import { emptyImpacts, redirectDamage, type ImpactStacks } from './impacts.ts';
+import { emptyShield, grantShield, spendShield } from './shield.ts';
 
 const common = ['shld', 'lck', 'atk', 'def', 'currentHp'] as const;
 const playerOnly = ['xp', 'bld'] as const;
@@ -25,6 +26,7 @@ function baseStats(player: PlayerEntity, opponent: OpponentEntity) {
 }
 
 export interface BattleStats {
+  readonly impacts: ImpactStacks;
   readonly player: PlayerEntity;
   readonly opponent: OpponentEntity;
   readonly baseStats: ReturnType<typeof baseStats>;
@@ -34,7 +36,15 @@ export interface BattleStats {
 const emptyBonuses = Object.freeze({ player: Object.freeze({}), opponent: Object.freeze({}) });
 
 export function initialStats(player: PlayerEntity, opponent: OpponentEntity): BattleStats {
-  return Object.freeze({ player, opponent, baseStats: baseStats(player, opponent), bonuses: emptyBonuses });
+  const ongoing = player.currentHp > 0 && opponent.currentHp > 0;
+  function withInnateShield<T extends CombatEntity>(entity: T): T {
+    const amount = Math.floor(entity.def / 5);
+    return ongoing && amount > 0 ? grantShield(entity, amount, 'Врожденный щит') : entity;
+  }
+  return Object.freeze({
+    player: withInnateShield(player), opponent: withInnateShield(opponent),
+    impacts: emptyImpacts, baseStats: baseStats(player, opponent), bonuses: emptyBonuses,
+  });
 }
 
 export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false) {
@@ -72,7 +82,7 @@ function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses'
 
 export function clearBonuses<S extends BattleStats>(state: S): S {
   return project({
-    ...state,
+    ...state, impacts: emptyImpacts,
     player: { ...state.player, ...emptyShield }, opponent: { ...state.opponent, ...emptyShield },
   }, emptyBonuses);
 }
@@ -90,16 +100,20 @@ export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o:
 
 // Resolve one hit against the snapshot left by the preceding event.
 export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, raw: number, ignoreDef = false) {
-  const target = state[role];
+  const { impacts, recipient, reflections } = redirectDamage(state.impacts, role);
+  const target = state[recipient];
   const updated = target.shld > 0
     ? spendShield(target, Math.max(1, raw))
-    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef));
-  return { state: Object.freeze({ ...state, [role]: updated }), change: updated.currentHp - target.currentHp };
+    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef && !reflections));
+  return {
+    state: Object.freeze({ ...state, impacts, [recipient]: updated }),
+    change: updated.currentHp - target.currentHp, recipient, reflections,
+  };
 }
 
 export function changeAttribute<S extends BattleStats>(
   state: S, role: CombatRole, attribute: Exclude<Attribute, 'shld'>, value: number, ignoreDef: boolean, reverting = false,
-): { state: S; change: number; contribution?: number } {
+): { state: S; change: number; contribution?: number; recipient?: CombatRole; reflections?: number } {
   const entity = state[role];
   if (attribute === 'currentHp') {
     if (value < 0 && !reverting) return takeDamage(state, role, -value, ignoreDef);

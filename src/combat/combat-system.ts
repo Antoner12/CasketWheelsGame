@@ -7,25 +7,41 @@ import type {
   PlayerEntityInit,
   PlayerStatEdit,
 } from './entity.ts';
+import { cancelAction, grantImpact, impactKinds, impactTarget, type Impact } from './impacts.ts';
 import { takeDamage, editStats, initialStats } from './battle-stats.ts';
 import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
 import { repeatsWithWager, resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
-import { slotWeights, symbolsByMode } from './symbols.ts';
+import { slotWeights } from './symbols.ts';
 import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
 import { configureTurn, getTurnInfo, initialTurn } from './turn.ts';
 import type { Modifier, TurnRules, TurnState } from './turn.ts';
 
 export type CombatStatus = 'ongoing' | 'victory' | 'defeat' | 'escape';
 
+interface StunPeriod {
+  readonly spins: number;
+  readonly slotsMultiplier: number;
+}
+
 export interface CombatState extends EffectState {
+  readonly stunQueue: readonly StunPeriod[];
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
 }
 
+interface ImpactGrant {
+  readonly kind: Impact;
+  readonly target: CombatRole;
+  readonly stacks: number;
+}
+
 export interface SpinEffect extends SpinAction {
+  readonly cancelled: boolean;
+  readonly reflections: number;
+  readonly impact?: ImpactGrant;
   readonly afterAttack: readonly EffectFrame<CombatState>[];
   readonly stunSpins: number;
   readonly shieldChange: number;
@@ -55,6 +71,7 @@ export interface SpinResult {
 export interface EscapePenalty {
   readonly hpLoss: number;
   readonly bldLoss: number;
+  readonly reflectedHit?: { readonly hpChange: number; readonly shieldChange: number };
 }
 
 interface HpEffect {
@@ -75,14 +92,28 @@ export interface StunAction {
   readonly icon: string;
   readonly scaleWithCombo: boolean;
   readonly duration: number;
+  readonly stunSlotsMultiplier: number;
 }
 
+export interface ImpactAction {
+  readonly mechanic: Impact;
+  readonly caster: CombatRole;
+  readonly name: string;
+  readonly icon: string;
+  readonly scaleWithCombo: boolean;
+}
+
+export type CombatAbility = StunAction | SpecialAction | ImpactAction;
+
 export interface CombatPlayerInit extends PlayerEntityInit {
-  readonly casketAbility?: StunAction | SpecialAction;
+  readonly startingImpacts?: Partial<Record<Impact, number>>;
+  readonly characterAbility?: CombatAbility;
+  readonly casketAbility?: CombatAbility;
 }
 
 export interface CombatOpponentInit extends OpponentEntityInit {
-  readonly secondaryAbility?: SpecialAction;
+  readonly startingImpacts?: Partial<Record<Impact, number>>;
+  readonly secondaryAbility?: SpecialAction | ImpactAction;
 }
 
 export interface CombatLocation {
@@ -91,13 +122,54 @@ export interface CombatLocation {
 }
 
 interface ActionEffect {
+  readonly impact?: ImpactGrant;
   readonly hp?: HpEffect;
-  readonly stunSpins?: number;
+  readonly stun?: StunPeriod;
   readonly xpGain?: number;
   readonly bldGain?: number;
 }
 
 const SPIN_HISTORY_LIMIT = 3;
+const noStun = { stunQueue: Object.freeze([]), stunSpinsRemaining: 0 };
+
+function stunPeriod(ability: StunAction, combo: number): StunPeriod {
+  return Object.freeze({
+    spins: ability.duration * (ability.scaleWithCombo ? combo : 1),
+    slotsMultiplier: ability.stunSlotsMultiplier,
+  });
+}
+
+// Keep each application at its own strength, including mixed casts from the debugger.
+function enqueueStun(state: CombatState, period: StunPeriod): CombatState {
+  return Object.freeze({
+    ...state, stunQueue: Object.freeze([...state.stunQueue, period]),
+    stunSpinsRemaining: state.stunSpinsRemaining + period.spins,
+  });
+}
+
+function consumeStunSpin(state: CombatState): CombatState {
+  const [current, ...rest] = state.stunQueue;
+  if (current.spins > 1) rest.unshift(Object.freeze({ ...current, spins: current.spins - 1 }));
+  return Object.freeze({
+    ...state, stunQueue: Object.freeze(rest), stunSpinsRemaining: state.stunSpinsRemaining - 1,
+  });
+}
+
+function actor(symbol: SlotSymbol): CombatRole | undefined {
+  if (symbol === 'ENV') return;
+  return symbol === 'DMG' || symbol === 'ENEMY_ABILITY' ? 'opponent' : 'player';
+}
+
+function grantFor(ability: ImpactAction, multiplier: number): ImpactGrant {
+  return {
+    kind: ability.mechanic, target: impactTarget(ability.mechanic, ability.caster),
+    stacks: ability.scaleWithCombo ? multiplier : 1,
+  };
+}
+
+function addImpact(state: CombatState, { target, kind, stacks }: ImpactGrant): CombatState {
+  return Object.freeze({ ...state, impacts: grantImpact(state.impacts, target, kind, stacks) });
+}
 
 function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
   if (player.currentHp === 0) return 'defeat';
@@ -108,8 +180,9 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 export class CombatSystem {
   private readonly initialState: CombatState;
   private readonly environmentalWeight: number;
+  private readonly characterAbility?: CombatPlayerInit['characterAbility'];
   private readonly casketAbility?: CombatPlayerInit['casketAbility'];
-  private readonly enemyAbility?: SpecialAction;
+  private readonly enemyAbility?: CombatOpponentInit['secondaryAbility'];
   private readonly environmentalEvent?: SpecialAction;
   private readonly rules: TurnRules;
   private currentState: CombatState;
@@ -129,10 +202,21 @@ export class CombatSystem {
 
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
+    const stats = initialStats(playerEntity, opponentEntity);
+    let impacts = stats.impacts;
+    if (getStatus(playerEntity, opponentEntity) === 'ongoing') {
+      for (const role of ['player', 'opponent'] as const) {
+        const bonuses = (role === 'player' ? player : opponent).startingImpacts;
+        for (const kind of impactKinds) {
+          const amount = bonuses?.[kind] ?? 0;
+          if (amount !== 0) impacts = grantImpact(impacts, role, kind, amount);
+        }
+      }
+    }
     this.initialState = Object.freeze({
-      ...initialStats(playerEntity, opponentEntity),
+      ...stats, impacts,
       activeEffects: Object.freeze([]),
-      stunSpinsRemaining: 0,
+      ...noStun,
       status: getStatus(playerEntity, opponentEntity),
     });
     this.currentState = this.initialState;
@@ -143,6 +227,7 @@ export class CombatSystem {
       throw new RangeError('Environmental weight must be a nonnegative integer');
     }
     this.casketAbility = player.casketAbility;
+    this.characterAbility = player.characterAbility;
     this.enemyAbility = opponent.secondaryAbility;
     this.environmentalEvent = location.onEnvironmental;
   }
@@ -165,21 +250,29 @@ export class CombatSystem {
 
   distributionFor(state: CombatState) {
     const mode = state.stunSpinsRemaining > 0 ? 'stun' : 'normal';
-    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight);
+    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight, !!this.characterAbility);
   }
 
   get turn() {
     return getTurnInfo(this.turnState, this.rules, this.state.player.bld, this.state.status === 'ongoing');
   }
 
-  get escapePenalty(): EscapePenalty {
+  private previewEscape() {
     const { player, opponent } = this.state;
     const hit = takeDamage(this.state, 'player', opponent.atk * this.rules.escapeDamageMultiplier);
     const damage = player.currentHp - hit.state.player.currentHp;
-    return {
+    const penalty: EscapePenalty = {
       hpLoss: Math.min(damage, Math.max(0, player.currentHp - 1)),
       bldLoss: Math.min(opponent.atk * this.rules.escapeBloodMultiplier, player.bld),
+      ...(hit.recipient === 'opponent' && { reflectedHit: {
+        hpChange: hit.change, shieldChange: hit.state.opponent.shld - opponent.shld,
+      } }),
     };
+    return { penalty, state: hit.state };
+  }
+
+  get escapePenalty(): EscapePenalty {
+    return this.previewEscape().penalty;
   }
 
   activate(modifier: Modifier): boolean {
@@ -188,6 +281,32 @@ export class CombatSystem {
     this.spendBlood(ability.cost);
     this.turnState = { ...this.turnState, [modifier]: true };
     return true;
+  }
+
+  toggleDebugModifier(modifier: Modifier): boolean {
+    if (!this.turn.canStart) return false;
+    this.turnState = { ...this.turnState, [modifier]: !this.turnState[modifier] };
+    return true;
+  }
+
+  grantSpecial(ability: StunAction | ImpactAction, target: CombatRole, stacks: number): boolean {
+    if (!this.turn.canStart || !Number.isSafeInteger(stacks) || stacks < 1) return false;
+    if (ability.mechanic === 'stun') {
+      if (target !== 'opponent') return false;
+      this.currentState = enqueueStun(this.state, { spins: stacks, slotsMultiplier: ability.stunSlotsMultiplier });
+    } else {
+      this.currentState = addImpact(this.state, { kind: ability.mechanic, target, stacks });
+    }
+    return true;
+  }
+
+  castAbility(ability: CombatAbility, multiplier: 1 | 2 | 3 = 1) {
+    if (!this.turn.canStart) return null;
+    if ('effects' in ability) return this.applyEffectSet(ability.effects(this.state, multiplier), multiplier);
+    this.currentState = ability.mechanic === 'stun'
+      ? enqueueStun(this.state, stunPeriod(ability, multiplier))
+      : addImpact(this.state, grantFor(ability, multiplier));
+    return [];
   }
 
   startSpin(symbols: SpinSymbols): boolean {
@@ -226,9 +345,10 @@ export class CombatSystem {
       state = effect.afterAttack.at(-1)?.state ?? effect.state;
     }
 
-    // New abilities cannot affect attack groups that have already resolved.
+    // SMP applications remain deferred. Cancel and Reflection resolve within their group.
     const applications: SpecialFrame[] = [];
-    for (const [group, { action, multiplier }] of effects.entries()) {
+    for (const [group, { action, multiplier, cancelled }] of effects.entries()) {
+      if (cancelled) continue;
       const source = this.effectSource(action);
       if (!source) continue;
       const { name, icon, message = name } = source;
@@ -241,8 +361,8 @@ export class CombatSystem {
     }
 
     const phase = advanceEffects(state, { unit: 'turn', atStart: this.state.activeEffects });
-    const stunSpinsRemaining = state.stunSpinsRemaining - (this.slotMode === 'stun' ? 1 : 0);
-    this.currentState = this.checkOutcome(Object.freeze({ ...phase.state, stunSpinsRemaining }));
+    const end = this.slotMode === 'stun' ? consumeStunSpin(phase.state) : phase.state;
+    this.currentState = this.checkOutcome(end);
     const result = Object.freeze({
       symbols, effects: Object.freeze(effects), applications: Object.freeze(applications),
       overTime: phase.frames, status: this.currentState.status,
@@ -253,19 +373,20 @@ export class CombatSystem {
 
   private effectSource(action: SlotSymbol): SpecialAction | undefined {
     if (action === 'ENV') return this.environmentalEvent;
-    if (action === 'ENEMY_ABILITY') return this.enemyAbility;
+    if (action === 'ENEMY_ABILITY' && this.enemyAbility && 'effects' in this.enemyAbility) return this.enemyAbility;
+    if (action === 'ABI' && this.characterAbility && 'effects' in this.characterAbility) return this.characterAbility;
     if (action === 'CASKET' && this.casketAbility && 'effects' in this.casketAbility) return this.casketAbility;
   }
 
   escape(): EscapePenalty | null {
     if (!this.turn.canStart) return null;
-    const penalty = this.escapePenalty;
+    const { penalty, state } = this.previewEscape();
     const { player } = this.state;
     this.turnState = { ...initialTurn, phase: 'applying' };
     this.currentState = clearEffects(Object.freeze({
-      ...this.state,
+      ...state,
       player: withHp(withResources(player, player.xp, player.bld - penalty.bldLoss), player.currentHp - penalty.hpLoss),
-      stunSpinsRemaining: 0,
+      ...noStun,
       status: 'escape',
     }));
     return penalty;
@@ -308,9 +429,9 @@ export class CombatSystem {
     return this.applyEffectSet([definition]);
   }
 
-  applyEffectSet(definitions: readonly EffectDefinition[]) {
+  applyEffectSet(definitions: readonly EffectDefinition[], multiplier = 1) {
     if (!this.turn.canStart) return null;
-    const frame = applyEffects(this.state, definitions);
+    const frame = applyEffects(this.state, definitions, multiplier);
     this.updateParticipants(frame.state);
     return frame.events;
   }
@@ -328,9 +449,9 @@ export class CombatSystem {
     const { player, opponent } = clean;
     this.currentState = keepStats ? Object.freeze({
       ...clean,
-      player: withHp(player, player.maxHp),
-      opponent: withHp(opponent, opponent.maxHp),
-      stunSpinsRemaining: 0,
+      ...initialStats(withHp(player, player.maxHp), withHp(opponent, opponent.maxHp)),
+      impacts: this.initialState.impacts,
+      ...noStun,
       status: 'ongoing',
     }) : this.initialState;
     this.pending = null;
@@ -339,7 +460,7 @@ export class CombatSystem {
   }
 
   private queueRoll(symbols: SpinSymbols): void {
-    const allowed: readonly SlotSymbol[] = symbolsByMode[this.slotMode];
+    const allowed = this.slotDistribution.entries.map(entry => entry.symbol);
     if (symbols.length !== 3 || symbols.some((symbol) => !allowed.includes(symbol))) {
       throw new RangeError(`Spin must use three symbols from the ${this.slotMode} slot set`);
     }
@@ -363,27 +484,36 @@ export class CombatSystem {
   }
 
   private applyAction(state: CombatState, action: SpinAction): SpinEffect {
-    const { hp, stunSpins = 0, xpGain = 0, bldGain = 0 } = this.resolveAction(state, action);
-    let next = { ...state, stunSpinsRemaining: state.stunSpinsRemaining + stunSpins };
+    const owner = actor(action.action);
+    const impacts = owner ? cancelAction(state.impacts, owner) : state.impacts;
+    const cancelled = impacts !== state.impacts;
+    const resolved: ActionEffect = cancelled ? {} : this.resolveAction(state, action);
+    const { hp, stun, impact, xpGain = 0, bldGain = 0 } = resolved;
+    let next: CombatState = cancelled ? Object.freeze({ ...state, impacts }) : state;
+    if (stun) next = enqueueStun(next, stun);
+    if (impact) next = addImpact(next, impact);
+    let reflections = 0;
+    let shieldChange = 0;
     let hpChange = 0;
     let targetId: string | null = null;
 
     if (hp) {
-      const target = next[hp.role];
       const hit = takeDamage(next, hp.role, hp.damage);
       next = hit.state;
       hpChange = hit.change;
-      targetId = target.id;
+      targetId = state[hit.recipient].id;
+      reflections = hit.reflections;
+      shieldChange = next[hit.recipient].shld - state[hit.recipient].shld;
     }
     if (xpGain || bldGain) {
-      next.player = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
+      next = Object.freeze({ ...next, player: withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain) });
     }
     const afterAttack = hp ? advanceEffects(Object.freeze(next), {
       unit: 'attack', attacker: hp.role === 'player' ? 'opponent' : 'player',
     }).frames : Object.freeze([]);
     return Object.freeze({
-      ...action, stunSpins, hpChange, targetId, afterAttack,
-      shieldChange: hp ? next[hp.role].shld - state[hp.role].shld : 0,
+      ...action, stunSpins: stun?.spins ?? 0, hpChange, targetId, afterAttack,
+      cancelled, impact, reflections, shieldChange,
       xpGain: next.player.xp - state.player.xp,
       bldGain: next.player.bld - state.player.bld,
       state: Object.freeze(next),
@@ -392,26 +522,30 @@ export class CombatSystem {
 
   private resolveAction(state: CombatState, { action, multiplier }: SpinAction): ActionEffect {
     const { player, opponent } = state;
+    const stunBonus = state.stunQueue[0]?.slotsMultiplier ?? 1;
     switch (action) {
       case 'ATK':
       case 'POWER_ATK': {
-        const atk = player.atk + (action === 'POWER_ATK' ? 1 : 0);
+        const atk = player.atk + (action === 'POWER_ATK' ? stunBonus : 0);
         return { hp: { role: 'opponent', damage: atk * multiplier } };
       }
       case 'DMG':
         return { hp: { role: 'player', damage: opponent.atk * multiplier } };
+      case 'ABI':
+      case 'ENEMY_ABILITY':
       case 'CASKET': {
-        const ability = this.casketAbility;
-        if (ability && 'mechanic' in ability && ability.mechanic === 'stun') {
-          return { stunSpins: ability.duration * (ability.scaleWithCombo ? multiplier : 1) };
-        }
-        return {};
+        const ability = action === 'ABI' ? this.characterAbility
+          : action === 'CASKET' ? this.casketAbility : this.enemyAbility;
+        if (!ability || !('mechanic' in ability)) return {};
+        if (ability.mechanic === 'stun') return { stun: stunPeriod(ability, multiplier) };
+        const repeats = this.turnState.wager && repeatsWithWager(action) ? 2 : 1;
+        const impact = grantFor(ability, multiplier);
+        return { impact: { ...impact, stacks: impact.stacks * repeats } };
       }
       case 'XP':
-        return { xpGain: multiplier };
+        return { xpGain: stunBonus * multiplier };
       case 'BLD':
-        return { bldGain: this.rules.bloodPerSymbol * multiplier };
-      case 'ENEMY_ABILITY':
+        return { bldGain: this.rules.bloodPerSymbol * stunBonus * multiplier };
       case 'ENV':
         return {};
     }

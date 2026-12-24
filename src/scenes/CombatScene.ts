@@ -4,11 +4,14 @@ import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../co
 import { spin } from '../combat/slots';
 import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
+import { library } from '../content';
+import { resolveAbility } from '../encounters/test-battle';
 import { sceneKeys } from '../config';
 import { wait } from '../ui/combat/animation';
 import { encounterFaces } from '../ui/combat/reels';
 import { mountCombatDebugger } from '../ui/combat/debugger';
 import { mountCombatView } from '../ui/combat/view';
+import type { CasketInfo } from '../ui/combat/battle-menu';
 import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
@@ -16,6 +19,7 @@ export interface CombatSceneData {
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
   sprites: CombatSprites;
+  casket: CasketInfo;
   landscape?: string;
   debug?: {
     returnScene: string;
@@ -46,27 +50,42 @@ export class CombatScene extends Phaser.Scene {
 
     const { sprites, landscape, debug } = this.encounter;
     const { player, opponent } = this.encounter.participants;
-    const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental);
-    this.view = mountCombatView(host, this.combat.state, sprites, faces, {
-      spin: () => { void this.roll('spin'); },
-      reroll: () => { void this.roll('reroll'); },
-      activate: (modifier) => {
-        if (this.combat.activate(modifier)) this.renderCombat();
-      },
-      escape: () => { void this.escape(); },
-    }, landscape);
-
-    if (debug) {
+    const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental, player.characterAbility);
+    const mountDebugger = () => {
       const workspace = host.closest<HTMLElement>('.game-workspace');
       if (!workspace) throw new Error('Missing game workspace');
 
-      this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, faces, {
-        playerHealLabel: debug.playerHealLabel,
+      return mountCombatDebugger(workspace, this.combat.state, faces, {
+        playerHealLabel: debug?.playerHealLabel ?? 'Вылечить игрока',
+        hasCharacterAbility: !!player.characterAbility,
         exit: () => {
           this.cancelPlayback();
-          this.scene.start(debug.returnScene);
+          this.scene.start(debug?.returnScene ?? sceneKeys.mainMenu);
         },
-        restart: (keepStats) => this.restartBattle(keepStats),
+        restart: (keepStats) => {
+          this.cancelPlayback();
+          if (!keepStats) return this.scene.start(sceneKeys.setup);
+          this.combat.restart({ keepStats });
+          this.view.reset();
+          this.renderCombat();
+        },
+        abilities: [...library.abilities.values()],
+        grant: (id, target, stacks) => {
+          const ability = resolveAbility(library, id, 'player');
+          if (ability && 'mechanic' in ability && this.combat.grantSpecial(ability, target, stacks)) {
+            this.renderCombat();
+          }
+        },
+        cast: (id, caster, multiplier) => {
+          const ability = resolveAbility(library, id, caster);
+          if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
+          const events = this.combat.castAbility(ability, multiplier);
+          this.renderCombat();
+          if (events?.length) this.view.showEdits(events);
+        },
+        toggleDebugModifier: (modifier) => {
+          if (this.combat.toggleDebugModifier(modifier)) this.renderCombat();
+        },
         restore: (role) => {
           const restored = this.combat.restoreHealth(role);
           this.renderCombat();
@@ -92,7 +111,29 @@ export class CombatScene extends Phaser.Scene {
         },
         force: (symbols) => { void this.roll('spin', symbols); },
       });
-    }
+    };
+
+    this.view = mountCombatView(host, this.combat.state, sprites, faces, {
+      spin: () => { void this.roll('spin'); },
+      reroll: () => { void this.roll('reroll'); },
+      activate: (modifier) => {
+        if (this.combat.activate(modifier)) this.renderCombat();
+      },
+      escape: () => { void this.escape(); },
+      mainMenu: () => this.scene.start(sceneKeys.mainMenu),
+      toggleDebugger: () => {
+        if (this.debuggerPanel) this.debuggerPanel.toggle();
+        else this.debuggerPanel = mountDebugger();
+        this.renderCombat();
+      },
+    }, {
+      casket: this.encounter.casket,
+      characterSkill: player.characterAbility?.name,
+      casketSkill: player.casketAbility?.name,
+      enemySkill: opponent.secondaryAbility?.name,
+    }, landscape);
+
+    if (debug) this.debuggerPanel = mountDebugger();
 
     this.renderCombat();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -112,13 +153,6 @@ export class CombatScene extends Phaser.Scene {
   private cancelPlayback() {
     this.playback?.abort();
     this.playback = null;
-  }
-
-  private restartBattle(keepStats: boolean) {
-    this.cancelPlayback();
-    this.combat.restart({ keepStats });
-    this.view.reset();
-    this.renderCombat();
   }
 
   private async roll(action: 'spin' | 'reroll', forced?: SpinSymbols) {
@@ -155,10 +189,18 @@ export class CombatScene extends Phaser.Scene {
   }
 
   private async escape() {
-    const penalty = this.combat.escape();
-    if (!penalty) return;
+    if (!this.combat.turn.canStart || this.playback) return;
     this.playback = new AbortController();
     const { signal } = this.playback;
+    const cycle = this.combat.slotDistribution.entries.map(entry => entry.symbol);
+    await this.view.rollEscape(cycle, signal);
+    if (signal.aborted) return;
+    const penalty = this.combat.escape();
+    if (!penalty) {
+      this.playback = null;
+      this.renderCombat();
+      return;
+    }
     this.renderCombat();
     await this.view.showEscape(penalty, signal);
     await this.finishTurn(signal);

@@ -1,0 +1,8 @@
+{
+  "ID": "Cancel",
+  "Name": "Отмена",
+  "Type": "Special",
+  "Mechanic": "Cancel",
+  "Combo": true,
+  "Icon": "✖"
+}

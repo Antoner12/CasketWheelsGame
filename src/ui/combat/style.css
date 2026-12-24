@@ -501,27 +501,6 @@
   }
 }
 
-.combat-screen .escape-button {
-  --button-face: var(--lcd-light);
-  justify-content: space-between;
-  margin-block-start: auto;
-  padding-inline: 12px;
-  border-width: 1px;
-  box-shadow: none;
-  font-size: 1rem;
-}
-
-.escape-button span {
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-
-.combat-screen .escape-button--escaped:disabled {
-  background: var(--lcd-dark);
-  color: var(--lcd-light);
-  font-size: 0.875rem;
-}
-
 .combat-journal {
   min-block-size: 87px;
   padding: 6px 9px;

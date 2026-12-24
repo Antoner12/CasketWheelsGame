@@ -1,5 +1,5 @@
 import type { Library } from '../content/library';
-import { testBattle } from '../encounters/test-battle';
+import { defaults, testBattle } from '../encounters/test-battle';
 import { createButton } from './button';
 import { populateArena } from './combat/fighter';
 import { signed } from './combat/effect-labels';
@@ -37,7 +37,10 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
 
   function picker(name: string, cards: ReadonlyMap<string, { Name: string }>, selected: string) {
     const select = screen.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
-    for (const [id, card] of cards) select.add(new Option(card.Name, id));
+    for (const [id, card] of cards) {
+      const first = name === 'casket' && id === defaults.casket;
+      select.add(new Option(card.Name, id), first ? 0 : null);
+    }
     select.value = selected;
     select.onchange = update;
     return select;
@@ -63,7 +66,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
       const row = table.insertRow();
       for (const value of values) row.insertCell().textContent = String(value);
     }
-    const skill = player.casketAbility?.name ?? '—';
+    const skill = [player.casketAbility?.name, player.characterAbility?.name].filter(Boolean).join(' · ') || '—';
     screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}`;
     screen.querySelector('.setup-enemy')!.textContent =
       `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}`;

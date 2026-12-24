@@ -2,17 +2,19 @@ import type { CombatState, EscapePenalty, SpinEffect, SpinResult } from '../../c
 import type { CombatRole } from '../../combat/entity';
 import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
+import type { BattleSettingsActions } from './battle-settings';
 import type { TurnActions } from './turn-controls';
 import type { EffectEvent } from '../../combat/over-time';
-import { describeApplication, describeTick } from './effect-labels';
+import { describeApplication, describeTick, impactLabels } from './effect-labels';
 import type { SymbolFaces } from './reels';
 import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
-import { populateArena } from './fighter';
+import { populateArena, type CombatSprites } from './fighter';
 import { playStunCharge, recoverFromStun } from './stun';
 import { createReels, symbolFaces } from './reels';
 import './style.css';
+import { createBattleMenu, type BattleInfo } from './battle-menu';
 
-export type CombatSprites = Record<CombatRole | 'casket', string>;
+export type { CombatSprites } from './fighter';
 
 function stunTurns(state: CombatState): number {
   return state.status === 'ongoing' ? state.stunSpinsRemaining : 0;
@@ -38,8 +40,12 @@ function observeTitle(title: HTMLHeadingElement) {
   return observer;
 }
 
-function logText({ action, multiplier, xpGain, bldGain }: SpinEffect, compact: boolean): string {
+function logText(effect: SpinEffect, compact: boolean): string {
+  const { action, multiplier, xpGain, bldGain, cancelled, impact, reflections } = effect;
   const face = symbolFaces[action];
+  if (cancelled) return `${face.code} ×${multiplier} · Отменено`;
+  if (impact) return `${impactLabels[impact.kind].name} ×${impact.stacks}`;
+  if (reflections) return `${face.code} ×${multiplier} · 🪞 ×${reflections}`;
   if (compact) {
     const gain = xpGain || bldGain;
     return `${face.code} ×${multiplier}${gain ? ` (+${gain})` : ''}`;
@@ -55,7 +61,8 @@ export function mountCombatView(
   initial: CombatState,
   sprites: CombatSprites,
   faces: SymbolFaces,
-  actions: TurnActions,
+  actions: TurnActions & BattleSettingsActions,
+  info: BattleInfo,
   landscape?: string,
 ) {
   const screen = document.createElement('section');
@@ -106,7 +113,7 @@ export function mountCombatView(
   const reels = createReels(faces);
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
   machine.append(reels.element, controls.abilities, controls.spin);
-  screen.append(controls.escape);
+  const menu = createBattleMenu(screen, arena, sprites, info, actions);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
   let debugFeedback: AbortController | undefined;
@@ -137,11 +144,17 @@ export function mountCombatView(
   }
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
+    if (effect.cancelled) return showNotice(arena, 'Отменено', 'tick', signal);
+    if (effect.impact) {
+      const { icon, name } = impactLabels[effect.impact.kind];
+      return showNotice(arena, `${icon} ${name} ×${effect.impact.stacks}`, 'ability', signal);
+    }
     if (effect.stunSpins > 0) {
       await playStunCharge(arena, casket, opponent, effect.state.stunSpinsRemaining, signal);
       return;
     }
     await Promise.all([
+      effect.reflections && showNotice(arena, '🪞 Отражено', 'tick', signal),
       showHpEffect(player, opponent, effect, signal),
       showReward(player, effect, signal),
     ]);
@@ -150,7 +163,8 @@ export function mountCombatView(
   return {
     render(state: CombatState, turn: TurnInfo, penalty: EscapePenalty) {
       debugFeedback?.abort();
-      controls.render(turn, state, penalty);
+      controls.render(turn, state);
+      menu.render(state, turn, penalty);
       renderStats(state);
       if (turn.phase === 'applying' || turn.phase === 'overTime') return;
       opponent.setStun(stunTurns(state));
@@ -173,6 +187,7 @@ export function mountCombatView(
       void showChanges(player, opponent, events, debugFeedback.signal);
     },
     reset() {
+      menu.reset();
       reels.clear();
       log.replaceChildren();
       editLog.textContent = '';
@@ -187,6 +202,21 @@ export function mountCombatView(
       }
     },
     roll: reels.roll,
+    async rollEscape(...args: Parameters<typeof reels.escape>) {
+      // Keep the settings button available to queue a request during escape.
+      const panel = screen.closest('.game-workspace')?.querySelector<HTMLElement>('.combat-debugger');
+      if (panel) panel.inert = true;
+      menu.lockForEscape();
+      controls.abilities.inert = true;
+      controls.spin.disabled = true;
+      machine.scrollIntoView({ block: 'nearest' });
+      try {
+        await reels.escape(...args);
+      } finally {
+        if (panel) panel.inert = false;
+        controls.abilities.inert = false;
+      }
+    },
     async showEffects(
       history: readonly SpinResult[],
       state: CombatState,
@@ -240,7 +270,7 @@ export function mountCombatView(
         parts[group].classList.add('combat-log__active');
         const style = result.effects[group].action === 'ENV' ? 'environment' : 'ability';
         await Promise.all([
-          showNotice(arena, `${icon} ${message}`, style, signal),
+          showNotice(arena, `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
           showChanges(player, opponent, events, signal),
         ]);
         if (signal.aborted) return;
@@ -260,6 +290,7 @@ export function mountCombatView(
     },
     remove() {
       debugFeedback?.abort();
+      menu.remove();
       titleObserver.disconnect();
       screen.remove();
     },
