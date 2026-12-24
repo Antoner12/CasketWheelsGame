@@ -395,6 +395,7 @@ for (const [id, stats, bonus] of [
     // Use identical luck for every casket to isolate the multiplier from equipment.
     b.updatePlayer({ lck: 5 });
     b.updateOpponent({ def: 2 });
+    assert.equal(forced(b, 'ATK', 1).effects[0].shieldChange, -2);
     const normal = getSlotDistribution('normal', 5, 5);
     assert.deepEqual(b.slotDistribution, normal);
     forced(b, 'CASKET', 3);
@@ -416,6 +417,7 @@ for (const [id, stats, bonus] of [
 test('Luxury stun survives reroll, scales all Frenzy groups and spends just one spin', () => {
   const b = createTestBattle('Scel1', 'StrDummy', 'Luxury_Casket');
   b.updatePlayer({ bld: 100 });
+  assert.equal(forced(b, 'ATK', 1).effects[0].shieldChange, -2);
   forced(b, 'CASKET', 2);
   b.toggleDebugModifier('frenzy');
   assert.ok(b.startSpin(['BLD', 'BLD', 'BLD']));

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { debugEffect } from '../src/ui/combat/debug-effect.ts';
 import { CombatSystem } from '../src/combat/combat-system.ts';
 import { magnitude, normalizeEffect, resolveTarget } from '../src/combat/over-time.ts';
-import { createTestBattle, testCombatants } from './library.mjs';
+import { createTestBattle, createUnshieldedElder, testCombatants } from './library.mjs';
 
 function effect(attribute, value, options = {}) {
   return {
@@ -205,7 +205,7 @@ test('Frenzy resolves attacks before applying separate cemetery groups, no combo
 });
 
 test('miasma decays 6, 4, 2 and a second application adds to the unspent stack', () => {
-  const b = createTestBattle('ElderScel');
+  const b = createUnshieldedElder();
   const triple = play(b, 'ENEMY_ABILITY');
   assert.equal(triple.applications[0].state.player.currentHp, 500);
   assert.equal(triple.overTime[0].events[0].hpChange, -6);
@@ -224,7 +224,7 @@ test('miasma decays 6, 4, 2 and a second application adds to the unspent stack',
 });
 
 test('Reroll cancels pending effects. No action can advance time again during playback', () => {
-  const b = createTestBattle('ElderScel');
+  const b = createUnshieldedElder();
   b.updatePlayer({ bld: 50 });
   play(b, 'ENEMY_ABILITY');
   b.startSpin(['ENV', 'ENV', 'ENV']);
@@ -323,7 +323,7 @@ test('Duration changes only lifetime, combo can be disabled even with multiple b
 const scales = { restacking: 'Duration+Magnitude' };
 
 test('infinite miasma stacks keep ticking, reapplication increases magnitude, only finite stacks decay', () => {
-  const b = createTestBattle('ElderScel');
+  const b = createUnshieldedElder();
   const poison = effect('currentHp', -2, { ...tick, ...scales, infinite: true, ignoreDef: true, stacks: 2 });
   b.applyEffect(poison);
   const hits = [];

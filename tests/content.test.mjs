@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { CombatSystem } from '../src/combat/combat-system.ts';
 import { loadLibrary } from '../src/content/library.ts';
 import { combinePlayer, resolveAbility, testBattle } from '../src/encounters/test-battle.ts';
-import { createTestBattle, files, library } from './library.mjs';
+import { createTestBattle, createUnshieldedElder, files, library } from './library.mjs';
 
 function play(battle, action, modifiers = []) {
   for (const modifier of modifiers) assert.ok(battle.activate(modifier));
@@ -67,7 +67,7 @@ for (const [mods, combo, repeats] of [
 ]) {
   test('triple symbols with ' + (mods.join(' + ') || 'no modifiers') + ' distinguish combo from repetitions', () => {
     function run(action, enemy = 'Dummy') {
-      const battle = createTestBattle('ElderScel', enemy);
+      const battle = createUnshieldedElder(enemy);
       battle.updatePlayer({ bld: 50 });
       const result = play(battle, action, mods);
       if (action !== 'CASKET') assert.equal(result.applications.length, repeats);
@@ -134,7 +134,7 @@ test('a newly discovered casket changes the sprite, stats and caster of the same
   assert.equal(sprites.casket, 'assets/caskets/Other.png');
   assert.deepEqual([p.str, p.def, p.lck, p.atk, p.maxHp], [5, 5, 5, 5, 25]);
   play(b, 'CASKET');
-  assert.equal(b.state.opponent.currentHp, 494);
+  assert.deepEqual([b.state.opponent.currentHp, b.state.opponent.shld], [500, 0]);
   assert.equal(b.slotMode, 'normal');
   play(b, 'ENEMY_ABILITY');
   assert.deepEqual(b.state.activeEffects.map(e => [e.id, e.target, e.stacks]),
@@ -150,7 +150,7 @@ for (const hero of ['Scel1', 'ElderScel']) {
       ['Сильный Дамми', 'Сильным Дамми', 500, 5, 10, 5]);
     assert.equal(b.slotDistribution.effectiveLuck, hero === 'Scel1' ? -4 : 21);
     play(b, 'ENEMY_ABILITY');
-    assert.equal(b.state.player.currentHp, hero === 'Scel1' ? 7 : 497);
+    assert.deepEqual([b.state.player.currentHp, b.state.player.shld], hero === 'Scel1' ? [7, 0] : [500, 7]);
     b.restart();
     assert.equal(b.state.opponent.currentHp, 500);
     assert.deepEqual(b.state.activeEffects, []);
@@ -188,7 +188,7 @@ test('Elder retains the independent casket stun', () => {
   const b = createTestBattle('ElderScel');
   play(b, 'CASKET');
   assert.equal(b.slotMode, 'stun');
-  assert.equal(b.state.player.shld, 0);
+  assert.equal(b.state.player.shld, 10);
 });
 
 test('FlashHeal and GhostShld grant three units per combo symbol once', () => {
@@ -257,9 +257,9 @@ test('debug combo respects card flags and switching off paid wager never refunds
   assert.ok(b.toggleDebugModifier('wager'));
   assert.equal(b.state.player.bld, 490);
   b.castAbility(resolveAbility(library, 'Zombies', 'player'), 3);
-  assert.equal(b.state.player.currentHp, 498);
+  assert.deepEqual([b.state.player.currentHp, b.state.player.shld], [500, 8]);
   b.castAbility(resolveAbility(library, 'GhostShld', 'player'), 3);
-  assert.equal(b.state.player.shld, 9);
+  assert.equal(b.state.player.shld, 8 + 9);
 });
 
 test('ABI is absent without a character ability and during stun', () => {
@@ -283,7 +283,7 @@ test('ABI uses character icon, luck and the regular combo and wager rules', () =
   b.updatePlayer({ bld: 50 });
   const result = play(b, 'ABI', ['wager']);
   assert.equal(result.applications[0].icon, library.abilities.get('GhostShld').Icon);
-  assert.equal(b.state.player.shld, 18);
+  assert.equal(b.state.player.shld, 10 + 18);
   assert.equal(b.state.opponent.shld, 0);
 });
 

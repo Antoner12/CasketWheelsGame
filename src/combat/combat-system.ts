@@ -448,9 +448,9 @@ export class CombatSystem {
     const clean = clearEffects(this.state);
     const { player, opponent } = clean;
     this.currentState = keepStats ? Object.freeze({
-      ...clean, impacts: this.initialState.impacts,
-      player: withHp(player, player.maxHp),
-      opponent: withHp(opponent, opponent.maxHp),
+      ...clean,
+      ...initialStats(withHp(player, player.maxHp), withHp(opponent, opponent.maxHp)),
+      impacts: this.initialState.impacts,
       ...noStun,
       status: 'ongoing',
     }) : this.initialState;

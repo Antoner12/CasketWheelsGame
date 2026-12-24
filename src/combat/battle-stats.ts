@@ -2,7 +2,7 @@ import { createOpponent, createPlayer, statsFromStrength, withHp, withResources 
 import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
 
 import { emptyImpacts, redirectDamage, type ImpactStacks } from './impacts.ts';
-import { emptyShield, spendShield } from './shield.ts';
+import { emptyShield, grantShield, spendShield } from './shield.ts';
 
 const common = ['shld', 'lck', 'atk', 'def', 'currentHp'] as const;
 const playerOnly = ['xp', 'bld'] as const;
@@ -36,7 +36,15 @@ export interface BattleStats {
 const emptyBonuses = Object.freeze({ player: Object.freeze({}), opponent: Object.freeze({}) });
 
 export function initialStats(player: PlayerEntity, opponent: OpponentEntity): BattleStats {
-  return Object.freeze({ player, opponent, impacts: emptyImpacts, baseStats: baseStats(player, opponent), bonuses: emptyBonuses });
+  const ongoing = player.currentHp > 0 && opponent.currentHp > 0;
+  function withInnateShield<T extends CombatEntity>(entity: T): T {
+    const amount = Math.floor(entity.def / 5);
+    return ongoing && amount > 0 ? grantShield(entity, amount, 'Врожденный щит') : entity;
+  }
+  return Object.freeze({
+    player: withInnateShield(player), opponent: withInnateShield(opponent),
+    impacts: emptyImpacts, baseStats: baseStats(player, opponent), bonuses: emptyBonuses,
+  });
 }
 
 export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false) {
