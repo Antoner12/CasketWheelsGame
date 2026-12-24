@@ -3,7 +3,7 @@
   gap: 9px;
   margin-top: auto;
 }
-.battle-menu > :last-child { margin-left: auto; }
+.battle-menu > :nth-last-child(2) { margin-left: auto; }
 .combat-screen .battle-icon {
   width: 46px;
   height: 46px;
@@ -30,7 +30,7 @@ body:has(.battle-window[open]) { overflow: hidden; }
 .battle-window::backdrop { background: rgb(23 37 27 / 62%); }
 .battle-window h2 { font-size: 1.2rem; margin: 0; }
 .battle-window p { margin: 6px 0; font-weight: 600; }
-.battle-window .battle-icon { position: absolute; left: 10px; top: 10px; }
+.battle-window > .battle-icon { position: absolute; left: 10px; top: 10px; }
 .escape-window[open] {
   display: grid;
   align-content: center;
@@ -59,3 +59,88 @@ body:has(.battle-window[open]) { overflow: hidden; }
 .battle-profile .enemy-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .enemy-stats > div { grid-column: span 2; }
 .enemy-stats > div:nth-child(n+4) { grid-column: span 3; }
+
+.battle-menu .battle-icon--pending {
+  color: var(--lcd-light);
+  background: var(--lcd-medium-dark);
+  border-style: dashed;
+}
+
+.battle-settings {
+  display: flex;
+  flex-direction: column;
+  min-height: min(68dvh, 500px);
+  gap: 12px;
+}
+.battle-settings header,
+.battle-console > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4px;
+}
+.battle-settings header {
+  border-bottom: 2px solid;
+  padding-bottom: 15px;
+  margin-bottom: 6px;
+}
+.battle-settings > .menu-button { margin-top: auto; }
+.battle-settings label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  text-align: left;
+  font-weight: 650;
+  cursor: pointer;
+}
+.battle-settings input {
+  appearance: none;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  color: var(--lcd-dark);
+  border: 2px solid;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+  font: 800 24px/1 var(--ui-font);
+}
+.battle-settings input:checked::before { content: '×'; }
+.battle-console input {
+  width: 100%;
+  margin: 22px 0;
+  padding: 12px 10px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  caret-color: var(--lcd-light);
+  border: 2px solid var(--lcd-medium-dark);
+  border-radius: 0;
+  font: 600 1rem/1.5 monospace;
+}
+.battle-console input::placeholder { color: var(--lcd-light); opacity: .8; }
+.battle-exit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.battle-exit :is(h2, p) { grid-column: 1 / -1; }
+.battle-help p {
+  margin-block: 14px;
+  font-weight: 460;
+  line-height: 1.4;
+  text-align: left;
+}
+.battle-help strong { font-weight: 780; }
+.battle-window:has(.battle-settings) { animation: settings-enter 160ms ease-out; }
+@keyframes settings-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .battle-window:has(.battle-settings) { animation: none; }
+}
+@media (max-width: 319px) {
+  .battle-menu { gap: 4px; }
+  .combat-screen .battle-icon { width: 40px; height: 40px; min-height: 40px; }
+}

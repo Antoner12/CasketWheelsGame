@@ -2,6 +2,7 @@ import type { CombatState, EscapePenalty, SpinEffect, SpinResult } from '../../c
 import type { CombatRole } from '../../combat/entity';
 import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
+import type { BattleSettingsActions } from './battle-settings';
 import type { TurnActions } from './turn-controls';
 import type { EffectEvent } from '../../combat/over-time';
 import { describeApplication, describeTick, impactLabels } from './effect-labels';
@@ -60,7 +61,7 @@ export function mountCombatView(
   initial: CombatState,
   sprites: CombatSprites,
   faces: SymbolFaces,
-  actions: TurnActions,
+  actions: TurnActions & BattleSettingsActions,
   info: BattleInfo,
   landscape?: string,
 ) {
@@ -112,7 +113,7 @@ export function mountCombatView(
   const reels = createReels(faces);
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
   machine.append(reels.element, controls.abilities, controls.spin);
-  const menu = createBattleMenu(screen, arena, sprites, info, actions.escape);
+  const menu = createBattleMenu(screen, arena, sprites, info, actions);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
   let debugFeedback: AbortController | undefined;
@@ -186,6 +187,7 @@ export function mountCombatView(
       void showChanges(player, opponent, events, debugFeedback.signal);
     },
     reset() {
+      menu.reset();
       reels.clear();
       log.replaceChildren();
       editLog.textContent = '';
@@ -201,14 +203,18 @@ export function mountCombatView(
     },
     roll: reels.roll,
     async rollEscape(...args: Parameters<typeof reels.escape>) {
-      const workspace = screen.closest<HTMLElement>('.game-workspace') ?? screen;
-      workspace.inert = true;
+      // Keep the settings button available to queue a request during escape.
+      const panel = screen.closest('.game-workspace')?.querySelector<HTMLElement>('.combat-debugger');
+      if (panel) panel.inert = true;
+      menu.lockForEscape();
+      controls.abilities.inert = true;
       controls.spin.disabled = true;
       machine.scrollIntoView({ block: 'nearest' });
       try {
         await reels.escape(...args);
       } finally {
-        workspace.inert = false;
+        if (panel) panel.inert = false;
+        controls.abilities.inert = false;
       }
     },
     async showEffects(

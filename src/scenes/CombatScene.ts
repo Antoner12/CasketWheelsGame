@@ -51,30 +51,16 @@ export class CombatScene extends Phaser.Scene {
     const { sprites, landscape, debug } = this.encounter;
     const { player, opponent } = this.encounter.participants;
     const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental, player.characterAbility);
-    this.view = mountCombatView(host, this.combat.state, sprites, faces, {
-      spin: () => { void this.roll('spin'); },
-      reroll: () => { void this.roll('reroll'); },
-      activate: (modifier) => {
-        if (this.combat.activate(modifier)) this.renderCombat();
-      },
-      escape: () => { void this.escape(); },
-    }, {
-      casket: this.encounter.casket,
-      characterSkill: player.characterAbility?.name,
-      casketSkill: player.casketAbility?.name,
-      enemySkill: opponent.secondaryAbility?.name,
-    }, landscape);
-
-    if (debug) {
+    const mountDebugger = () => {
       const workspace = host.closest<HTMLElement>('.game-workspace');
       if (!workspace) throw new Error('Missing game workspace');
 
-      this.debuggerPanel = mountCombatDebugger(workspace, this.combat.state, faces, {
-        playerHealLabel: debug.playerHealLabel,
+      return mountCombatDebugger(workspace, this.combat.state, faces, {
+        playerHealLabel: debug?.playerHealLabel ?? 'Вылечить игрока',
         hasCharacterAbility: !!player.characterAbility,
         exit: () => {
           this.cancelPlayback();
-          this.scene.start(debug.returnScene);
+          this.scene.start(debug?.returnScene ?? sceneKeys.mainMenu);
         },
         restart: (keepStats) => {
           this.cancelPlayback();
@@ -125,7 +111,29 @@ export class CombatScene extends Phaser.Scene {
         },
         force: (symbols) => { void this.roll('spin', symbols); },
       });
-    }
+    };
+
+    this.view = mountCombatView(host, this.combat.state, sprites, faces, {
+      spin: () => { void this.roll('spin'); },
+      reroll: () => { void this.roll('reroll'); },
+      activate: (modifier) => {
+        if (this.combat.activate(modifier)) this.renderCombat();
+      },
+      escape: () => { void this.escape(); },
+      mainMenu: () => this.scene.start(sceneKeys.mainMenu),
+      toggleDebugger: () => {
+        if (this.debuggerPanel) this.debuggerPanel.toggle();
+        else this.debuggerPanel = mountDebugger();
+        this.renderCombat();
+      },
+    }, {
+      casket: this.encounter.casket,
+      characterSkill: player.characterAbility?.name,
+      casketSkill: player.casketAbility?.name,
+      enemySkill: opponent.secondaryAbility?.name,
+    }, landscape);
+
+    if (debug) this.debuggerPanel = mountDebugger();
 
     this.renderCombat();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

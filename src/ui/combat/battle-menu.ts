@@ -7,6 +7,7 @@ import { createButton } from '../button';
 import { signed } from './effect-labels';
 import { lossText } from './feedback';
 import type { CombatSprites } from './fighter';
+import { createBattleSettings, type BattleSettingsActions } from './battle-settings';
 import './battle-menu.css';
 
 export type CasketInfo = Pick<Card<'caskets'>, 'Name' | 'STR' | 'DEF' | 'LCK'>;
@@ -93,7 +94,7 @@ function profile(role: CombatRole, state: CombatState, sprites: CombatSprites, i
 }
 
 export function createBattleMenu(screen: HTMLElement, arena: HTMLElement, sprites: CombatSprites,
-  info: BattleInfo, escape: () => void) {
+  info: BattleInfo, actions: BattleSettingsActions & { escape: () => void }) {
   const bar = document.createElement('div');
   bar.className = 'battle-menu';
   const dialog = document.createElement('dialog');
@@ -116,6 +117,7 @@ export function createBattleMenu(screen: HTMLElement, arena: HTMLElement, sprite
   window.addEventListener('scroll', position, true);
 
   function open(role?: CombatRole) {
+    dialog.oncancel = null;
     dialog.classList.toggle('escape-window', !role);
     dialog.replaceChildren();
     if (role) {
@@ -133,7 +135,7 @@ export function createBattleMenu(screen: HTMLElement, arena: HTMLElement, sprite
       no.autofocus = true;
       choices.append(createButton({ label: 'Да', onPress: () => {
         dialog.close();
-        escape();
+        actions.escape();
       } }), no);
       dialog.append(title, text, choices);
     }
@@ -145,13 +147,33 @@ export function createBattleMenu(screen: HTMLElement, arena: HTMLElement, sprite
   const run = icon('Сбежать', '🏃', () => open());
   const hero = icon('Игрок', '★', () => open('player'));
   const enemy = icon('Враг', '💀', () => open('opponent'));
-  bar.append(run, hero, enemy, icon('Настройки', '⚙️'));
+  const pages = createBattleSettings(dialog, position, actions);
+  const help = icon('Как играть', '?', () => pages.openHelp());
+  let busy = false;
+  let pending = false;
+  function requestSettings() {
+    pending = busy;
+    settings.classList.toggle('battle-icon--pending', pending);
+    if (!busy) pages.openSettings();
+  }
+  const settings = icon('Настройки', '⚙️', requestSettings);
+  bar.append(run, hero, enemy, help, settings);
   return {
+    lockForEscape() {
+      busy = true;
+      run.disabled = hero.disabled = enemy.disabled = help.disabled = true;
+    },
+    reset() {
+      pending = false;
+      settings.classList.remove('battle-icon--pending');
+    },
     render(state: CombatState, turn: TurnInfo, losses: EscapePenalty) {
       snapshot = state;
       penalty = losses;
       run.disabled = !turn.canStart;
-      hero.disabled = enemy.disabled = !turn.canEditStats;
+      busy = turn.phase !== 'preparation' && !(turn.phase === 'completed' && state.status !== 'ongoing');
+      hero.disabled = enemy.disabled = help.disabled = busy;
+      if (pending && !busy) requestSettings();
     },
     remove() {
       dialog.close();

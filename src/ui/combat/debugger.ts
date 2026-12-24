@@ -430,6 +430,11 @@ export function mountCombatDebugger(
       grants.forEach(button => { button.disabled = busy; });
       controls.setBusy(busy);
     },
+    toggle() {
+      if (element.isConnected) element.remove();
+      else workspace.append(element);
+      workspace.classList.toggle('game-workspace--debug', element.isConnected);
+    },
     remove() {
       element.remove();
       workspace.classList.remove('game-workspace--debug');
