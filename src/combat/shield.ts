@@ -7,6 +7,7 @@ export interface ShieldChunk {
   readonly effectId?: string;
   readonly initial: number;
   readonly remaining: number;
+  readonly spent?: number;
   /** Finite Once stacks expire oldest first, independently of LIFO damage. */
   readonly expiresIn?: number;
   readonly layerSize?: number;
@@ -23,11 +24,11 @@ function update<T extends CombatEntity>(entity: T, chunks: ShieldChunk[], serial
 }
 
 export function grantShield<T extends CombatEntity>(
-  entity: T, amount: number, source: string, effectId?: string, temporary = false, layers?: { size: number; last?: number },
+  entity: T, amount: number, source: string, effectId?: string, temporary = false, layers?: { size: number; count?: number; last?: number },
 ): T {
   let serial = entity.shieldSerial;
   const chunks = [...entity.shieldChunks];
-  const count = layers ? Math.ceil(amount / layers.size) : 1;
+  const count = layers ? (layers.count ?? Math.ceil(amount / layers.size)) : 1;
   // Represent unusually large editor inputs as one contiguous range of equal layers.
   const entries = count > 1000 ? 1 : count;
   for (let i = 0; i < entries; i++) {
@@ -45,7 +46,10 @@ export function spendShield<T extends CombatEntity>(entity: T, amount: number): 
   while (amount > 0 && chunks.length) {
     const chunk = chunks.pop()!;
     const used = Math.min(amount, chunk.remaining);
-    if (used < chunk.remaining) chunks.push(Object.freeze({ ...chunk, remaining: chunk.remaining - used }));
+    if (used < chunk.remaining) chunks.push(Object.freeze({
+      ...chunk, remaining: chunk.remaining - used,
+      ...(chunk.spent !== undefined && { spent: chunk.spent + used }),
+    }));
     amount -= used;
   }
   return update(entity, chunks);
@@ -65,5 +69,19 @@ export function expireShield<T extends CombatEntity>(entity: T, effectId: string
       chunks.push(Object.freeze({ ...chunk, remaining: chunk.remaining - chunk.layerSize! }));
     }
   }
+  return update(entity, chunks);
+}
+
+// Resize surviving temporary grants in place. Keep their LIFO order and damage
+// history, even if a smaller capacity temporarily hides the remaining shield.
+export function resizeShield<T extends CombatEntity>(entity: T, id: string, value: number): T {
+  const chunks = entity.shieldChunks.map(chunk => {
+    if (!chunk.temporary || chunk.effectId !== id) return chunk;
+    const spent = chunk.spent ?? chunk.initial - chunk.remaining;
+    const layers = chunk.layerSize ? Math.ceil(chunk.initial / chunk.layerSize) : 1;
+    const initial = Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, value) * layers);
+    return Object.freeze({ ...chunk, initial, spent, remaining: Math.max(0, initial - spent),
+      layerSize: chunk.layerSize === undefined ? undefined : value });
+  });
   return update(entity, chunks);
 }

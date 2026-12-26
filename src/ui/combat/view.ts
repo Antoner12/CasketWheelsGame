@@ -5,7 +5,7 @@ import { createTurnControls } from './turn-controls';
 import type { BattleSettingsActions } from './battle-settings';
 import type { TurnActions } from './turn-controls';
 import type { EffectEvent } from '../../combat/over-time';
-import { describeApplication, describeTick, impactLabels } from './effect-labels';
+import { cycleMessage, describeApplication, describeTick, impactLabels } from './effect-labels';
 import type { SymbolFaces } from './reels';
 import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
 import { populateArena, type CombatSprites } from './fighter';
@@ -177,8 +177,12 @@ export function mountCombatView(
       debugFeedback = new AbortController();
       void showHpChange(role === 'player' ? player : opponent, restored, debugFeedback.signal);
     },
+    showConflicts(events: readonly EffectEvent[]) {
+      if (events.some(e => e.kind === 'cycle')) void showNotice(arena, cycleMessage, 'cycle', new AbortController().signal);
+    },
     showEdits(events: readonly EffectEvent[]) {
       debugFeedback = new AbortController();
+      if (events.some(e => e.kind === 'cycle')) void showNotice(arena, cycleMessage, 'cycle', debugFeedback.signal);
       const first = events[0];
       if (first) {
         const verb = first.kind === 'remove' ? 'Снято' : 'СМП';
@@ -270,9 +274,10 @@ export function mountCombatView(
         const description = describeApplication(events);
         if (description) parts[group].append(` · ${description}`);
         parts[group].classList.add('combat-log__active');
-        const style = result.effects[group].action === 'ENV' ? 'environment' : 'ability';
+        const conflict = events.some(e => e.kind === 'cycle');
+        const style = conflict ? 'cycle' : result.effects[group].action === 'ENV' ? 'environment' : 'ability';
         await Promise.all([
-          showNotice(arena, `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
+          showNotice(arena, conflict ? cycleMessage : `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
           showChanges(player, opponent, events, signal),
         ]);
         if (signal.aborted) return;

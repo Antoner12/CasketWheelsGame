@@ -4,6 +4,7 @@ export function debugEffect(fields: Omit<EffectDefinition, 'id'>): EffectDefinit
   // A different recipient, count or permanence changes the application, not the effect ID.
   const { attribute, value, frequency, unit, comboStacking, restacking, restore, ignoreDef } = fields;
   const name = fields.name.trim();
-  const id = 'debug.' + JSON.stringify([name, attribute, value, frequency, unit, comboStacking, restacking, !!restore, !!ignoreDef]);
+  const id = 'debug.' + JSON.stringify([name, attribute, value, frequency, unit, comboStacking, restacking, !!restore, !!ignoreDef,
+    ...(typeof value !== 'number' && value.Source === 'caster' ? [fields.caster] : [])]);
   return { ...fields, name, id };
 }

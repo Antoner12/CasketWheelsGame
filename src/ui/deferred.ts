@@ -1,7 +1,7 @@
 import type { DeferredEffects } from '../combat/deferred.ts';
 import { impactTarget } from '../combat/impacts.ts';
 import { magnitude, type EffectDefinition } from '../combat/over-time.ts';
-import { attributes, signed } from './combat/effect-labels.ts';
+import { attributes, signed, valueText } from './combat/effect-labels.ts';
 
 const plural = new Intl.PluralRules('ru');
 function duration(n: number, attack: boolean) {
@@ -34,7 +34,11 @@ export function deferredRows(queue: DeferredEffects) {
     if (!effect) return { key, text: prefix + name + ' ×' + count };
     const instant = effect.frequency === 'once' && !effect.restore;
     const stacks = effect.stacks * count;
-    const value = instant ? magnitude(effect) * count : magnitude({ ...effect, stacks });
+    if (typeof effect.value !== 'number') {
+      return { key, text: prefix + attributes[effect.attribute].label + ' ' + valueText(effect.value) + ' ×' + count };
+    }
+    const value = magnitude({ value: effect.value, restacking: effect.restacking, stacks: instant ? effect.stacks : stacks })
+      * (instant ? count : 1);
     const amount = effect.attribute === 'shld' && value > 0 ? value : signed(value);
     const time = instant ? '' : ' (' + (effect.infinite ? '∞' : duration(stacks, effect.unit === 'attack')) + ')';
     return { key, text: prefix + amount + ' ' + attributes[effect.attribute].label + time };

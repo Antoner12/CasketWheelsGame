@@ -5,7 +5,7 @@ import { populateArena } from './combat/fighter';
 import { signed } from './combat/effect-labels';
 import type { PlayerProgress } from '../progression';
 import type { PlayerEntity } from '../combat/entity';
-import { resolveAbility } from '../content/ability';
+import { canCast, resolveAbility } from '../content/ability';
 import { createLevelUp } from './level-up';
 import { deferredRows } from './deferred';
 import './battle-setup.css';
@@ -78,8 +78,13 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
   for (const card of library.abilities.values()) ability.add(new Option(card.Icon + ' ' + card.Name, card.ID));
   function refreshCaster() {
     const card = library.abilities.get(ability.value)!;
-    caster.disabled = card.Type === 'Special' && card.Mechanic === 'stun';
-    if (caster.disabled) caster.value = 'player';
+    for (const option of Array.from(caster.options)) {
+      option.disabled = !canCast(card, option.value === 'player' ? 'player' : 'opponent');
+    }
+    const available = Array.from(caster.options).filter(option => !option.disabled);
+    if (caster.selectedOptions[0]?.disabled) caster.value = available[0]?.value ?? '';
+    caster.disabled = available.length < 2;
+    form.querySelector('button')!.disabled = !available.length;
   }
   ability.onchange = refreshCaster;
   refreshCaster();

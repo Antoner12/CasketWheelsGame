@@ -45,7 +45,9 @@ export class DeferredEffects {
   }
 
   activate(battle: CombatSystem) {
-    if (!this.pending.length) return;
-    if (battle.castAbilities(this.pending)) this.pending = [];
+    if (!this.pending.length) return [];
+    const events = battle.castAbilities(this.pending);
+    if (events) this.pending = [];
+    return events ?? [];
   }
 }

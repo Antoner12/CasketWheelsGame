@@ -50,7 +50,6 @@ export class CombatScene extends Phaser.Scene {
     const { participants, location, rules } = encounter;
     const initial = encounter.progress ? encounter.progress.prepare(createPlayer(participants.player)) : null;
     this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules);
-    this.progress.deferred.activate(this.combat);
   }
 
   create() {
@@ -75,8 +74,8 @@ export class CombatScene extends Phaser.Scene {
           this.cancelPlayback();
           if (!keepStats) return this.scene.start(sceneKeys.setup);
           this.combat.restart({ keepStats });
-          this.progress.deferred.activate(this.combat);
           this.view.reset();
+          this.view.showConflicts(this.progress.deferred.activate(this.combat));
           this.renderCombat();
         },
         abilities: [...library.abilities.values()],
@@ -148,6 +147,7 @@ export class CombatScene extends Phaser.Scene {
       enemySkill: opponent.secondaryAbility?.name,
     }, landscape);
 
+    this.view.showConflicts(this.progress.deferred.activate(this.combat));
     this.levelUp = createLevelUp(host, library, stat => {
       this.progress.allocate(stat, this.combat);
       this.renderCombat();

@@ -662,3 +662,29 @@
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+
+.effect-value {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 7px;
+  padding-block: 8px;
+  border-block: 1px solid var(--lcd-medium-dark);
+}
+.effect-value [hidden] { display: none; }
+.effect-value output {
+  grid-column: 1 / -1;
+  font-size: .82rem;
+  font-weight: 650;
+}
+@container (max-width: 569px) {
+  .effect-value label:first-child, .effect-value label:has([name="value"]) { grid-column: 1 / -1; }
+  .effect-editor label:has([name="frequency"]) { grid-column: 1 / -1; }
+}
+@container (min-width: 570px) {
+  .effect-value:has([name="value"]:disabled) {
+    grid-template-columns: 1.65fr .48fr 1.26fr .93fr 1.08fr;
+  }
+  .effect-value select { font-size: .9rem; }
+}

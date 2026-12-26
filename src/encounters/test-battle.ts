@@ -16,7 +16,7 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
 }
 
 function effectSource(library: Library, id: string | null) {
-  const ability = resolveAbility(library, id, 'opponent');
+  const ability = resolveAbility(library, id);
   if (ability && 'mechanic' in ability) throw Error(`Unsupported effect source: ${id}`);
   return ability;
 }

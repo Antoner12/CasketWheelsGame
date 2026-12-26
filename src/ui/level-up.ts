@@ -1,6 +1,7 @@
 import { MAX_STRENGTH, type PlayerEntity, type PrimaryStat } from '../combat/entity';
 import type { Library } from '../content/library';
 import { levelAbilities } from '../progression';
+import { valueText } from './combat/effect-labels';
 import { createButton } from './button';
 import { reducedMotion } from './combat/animation';
 import './level-up.css';
@@ -62,7 +63,7 @@ export function createLevelUp(host: HTMLElement, library: Library, choose: (stat
           if (card.Type === 'SMP') {
             const e = card.Effects[0];
             const time = inCombat ? 'сейчас' : 'в начале следующего боя';
-            hint.textContent = card.Icon + ' +' + e.Value + ' ' + e.Parameter +
+            hint.textContent = card.Icon + ' ' + valueText(e.Value) + ' ' + e.Parameter +
               (e.Restore ? ' на ' + e.Stacks + ' хода' : '') + ' · ' + time;
           }
         }

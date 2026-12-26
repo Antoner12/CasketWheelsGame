@@ -10,7 +10,7 @@ import type {
 } from './entity.ts';
 import { emptyImpacts, cancelAction, grantImpact, impactKinds, impactTarget, type Impact } from './impacts.ts';
 import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
-import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
+import { advanceEffects, applyEffects, clearEffects, refreshDynamic, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
 import { repeatsWithWager, resolveSpin } from './spin-rules.ts';
@@ -342,7 +342,7 @@ export class CombatSystem {
     if (!this.turn.canEditStats) return false;
     const next = upgradePlayer(this.state, stat);
     if (!next) return false;
-    this.currentState = next;
+    this.updateParticipants(refreshDynamic(next));
     return true;
   }
 
@@ -450,29 +450,29 @@ export class CombatSystem {
     const state = this.state;
     const player = createPlayer({ ...template, currentHp: undefined, spentStatPoints: 0, xp: 0, bld: 0 });
     const { str, atk, def, lck, maxHp } = player;
-    this.currentState = Object.freeze({
+    this.updateParticipants(refreshDynamic(Object.freeze({
       ...state, player,
       baseStats: Object.freeze({ ...state.baseStats, player: Object.freeze({ str, atk, def, lck, maxHp }) }),
       bonuses: Object.freeze({ ...state.bonuses, player: Object.freeze({}) }),
       impacts: Object.freeze({ ...state.impacts, player: emptyImpacts.player }),
       activeEffects: Object.freeze(state.activeEffects.filter(effect => effect.target !== 'player')),
-    });
+    })));
   }
 
   updatePlayer(patch: PlayerStatEdit): void {
     if (!this.turn.canEditStats) return;
-    this.updateParticipants(editStats(this.state, patch, {}));
+    this.updateParticipants(refreshDynamic(editStats(this.state, patch, {})));
   }
 
   updateOpponent(patch: OpponentStatEdit): void {
     if (!this.turn.canEditStats) return;
-    this.updateParticipants(editStats(this.state, {}, patch));
+    this.updateParticipants(refreshDynamic(editStats(this.state, {}, patch)));
   }
 
   restoreHealth(role: CombatRole): number {
     if (!this.turn.canEditStats) return 0;
     const entity = this.state[role];
-    this.currentState = Object.freeze({ ...this.state, [role]: withHp(entity, entity.maxHp) });
+    this.updateParticipants(refreshDynamic(Object.freeze({ ...this.state, [role]: withHp(entity, entity.maxHp) })));
     return entity.maxHp - entity.currentHp;
   }
 
@@ -521,7 +521,7 @@ export class CombatSystem {
 
   private spendBlood(cost: number): void {
     const player = Object.freeze({ ...this.state.player, bld: this.state.player.bld - cost });
-    this.currentState = Object.freeze({ ...this.state, player });
+    this.currentState = refreshDynamic(Object.freeze({ ...this.state, player }));
   }
 
   private checkOutcome(state: CombatState): CombatState {
@@ -562,11 +562,14 @@ export class CombatSystem {
       shieldChange = next[hit.recipient].shld - state[hit.recipient].shld;
     }
     if (xpGain || bldGain) {
-      next = Object.freeze({ ...next, player: withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain) });
+      const rewarded = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
+      next = refreshDynamic(Object.freeze({ ...next, player: rewarded }));
     }
-    const afterAttack = hp ? advanceEffects(Object.freeze(next), {
+    const attack = hp ? advanceEffects(Object.freeze(next), {
       unit: 'attack', attacker: hp.role === 'player' ? 'opponent' : 'player',
-    }).frames : Object.freeze([]);
+    }) : undefined;
+    const afterAttack = attack?.frames ?? Object.freeze([]);
+    if (attack && !afterAttack.length) next = attack.state;
     return Object.freeze({
       ...action, stunSpins: stun?.spins ?? 0, hpChange, targetId, afterAttack,
       cancelled, impact, reflections, shieldChange,

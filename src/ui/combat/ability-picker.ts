@@ -1,3 +1,4 @@
+import { canCast } from '../../content/ability';
 import type { CombatState } from '../../combat/combat-system';
 import { impactKinds } from '../../combat/impacts';
 import { impactLabels } from './effect-labels';
@@ -47,9 +48,9 @@ export function createAbilityPicker(actions: AbilityActions) {
     if (!stacks) combo.selectedIndex = 0;
     choice.title = stacks ? '' : 'Без комбостакинга';
     choice.querySelector('span')!.textContent = choice.title || 'Комбо';
-    const unavailable = selected?.Type === 'Special' && selected.Mechanic === 'stun' && caster.value !== 'player';
+    const unavailable = selected && !canCast(selected, caster.value as CombatRole);
     apply.disabled = !selected || unavailable;
-    apply.textContent = unavailable ? 'Оглушение доступно игроку' :
+    apply.textContent = unavailable ? (selected.Type === 'Special' ? 'Оглушение доступно игроку' : 'Недоступно для этого бойца') :
       selected ? 'Применить «' + selected.Name + '»' : 'Нет способностей';
   }
 
