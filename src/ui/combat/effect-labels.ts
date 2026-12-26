@@ -19,7 +19,7 @@ export function signed(value: number) {
 
 export function valueText(value: EffectValue) {
   if (typeof value === 'number') return signed(value);
-  const source = value.Source === 'caster' ? 'кастующего' : 'цели';
+  const source = ({ caster: 'кастующего', target: 'цели', opponent: 'оппонента' })[value.Source];
   return (value.Sign === 1 ? '+' : '−') + value.Parameter + ' ' + source +
     (value.Mode === 'fixed' ? ' · Фикс' : ' · Динамика');
 }

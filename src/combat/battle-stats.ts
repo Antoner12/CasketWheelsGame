@@ -1,3 +1,4 @@
+import { DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, spendStatPoint, statsFromStrength, withHp, withResources } from './entity.ts';
 import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit, PrimaryStat } from './entity.ts';
 
@@ -37,14 +38,17 @@ export interface BattleStats {
 
 const emptyBonuses = Object.freeze({ player: Object.freeze({}), opponent: Object.freeze({}) });
 
-export function initialStats(player: PlayerEntity, opponent: OpponentEntity): BattleStats {
-  const ongoing = player.currentHp > 0 && opponent.currentHp > 0;
-  function withInnateShield<T extends CombatEntity>(entity: T): T {
-    const amount = Math.floor(entity.def / 5);
-    return ongoing && amount > 0 ? grantShield(entity, amount, 'Врожденный щит') : entity;
+export function initialStats(player: PlayerEntity, opponent: OpponentEntity, shields = new DeferredShields()): BattleStats {
+  const participants = { player, opponent };
+  const grants = shields.take(player.def, opponent.def);
+  if (player.currentHp > 0 && opponent.currentHp > 0) {
+    for (const { target, amount, name } of grants) {
+      if (target === 'player') participants.player = grantShield(player, amount, name);
+      else participants.opponent = grantShield(opponent, amount, name);
+    }
   }
   return Object.freeze({
-    player: withInnateShield(player), opponent: withInnateShield(opponent),
+    ...participants,
     impacts: emptyImpacts, baseStats: baseStats(player, opponent), bonuses: emptyBonuses,
   });
 }

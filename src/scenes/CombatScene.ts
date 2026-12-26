@@ -1,3 +1,4 @@
+import type { DeferredShields } from '../combat/deferred';
 import Phaser from 'phaser';
 import { createPlayer } from '../combat/entity';
 import { CombatSystem } from '../combat/combat-system';
@@ -19,6 +20,7 @@ import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
   progress?: PlayerProgress;
+  shields?: DeferredShields;
   participants: { player: CombatPlayerInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
@@ -49,7 +51,7 @@ export class CombatScene extends Phaser.Scene {
     this.progress = encounter.progress ?? new PlayerProgress(library);
     const { participants, location, rules } = encounter;
     const initial = encounter.progress ? encounter.progress.prepare(createPlayer(participants.player)) : null;
-    this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules);
+    this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules, encounter.shields);
   }
 
   create() {

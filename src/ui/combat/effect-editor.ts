@@ -1,4 +1,4 @@
-import { readValue, valueParameters, type ParameterValue } from '../../combat/effect-value';
+import { readValue, valueParameters, valueSource, type ParameterValue } from '../../combat/effect-value';
 import { attributesFor } from '../../combat/battle-stats';
 import type { Attribute } from '../../combat/battle-stats';
 import type { CombatState } from '../../combat/combat-system';
@@ -82,7 +82,7 @@ export function createEffectEditor(actions: EffectActions) {
             <label>Изменение<input name="value" type="number" step="1" value="-2" required
               min="${Number.MIN_SAFE_INTEGER}" max="${Number.MAX_SAFE_INTEGER}" /></label>
             <label>Знак<select name="sign"><option value="1">+</option><option value="-1">−</option></select></label>
-            <label>Источник<select name="source"><option value="caster">Кастующий</option><option value="target">Цель</option></select></label>
+            <label>Источник<select name="source"><option value="caster">Кастующий</option><option value="target">Цель</option><option value="opponent">Оппонент</option></select></label>
             <label>Параметр величины<select name="valueParameter"></select></label>
             <label>Режим<select name="mode"><option value="fixed">Фикс</option><option value="dynamic">Динамика</option></select></label>
             <output aria-live="polite"></output>
@@ -143,12 +143,17 @@ export function createEffectEditor(actions: EffectActions) {
       Mode: mode.value as ParameterValue['Mode'],
     };
   }
+  function sourceRole() {
+    return valueSource(source.value as ParameterValue['Source'], caster.value as CombatRole, resolve())!;
+  }
   function previewValue() {
     preview.hidden = valueType.value === 'number';
     if (!snapshot || preview.hidden) return;
     const recipient = resolve();
     const targets = recipient === 'both' ? ['player', 'opponent'] as const : [recipient];
-    preview.textContent = targets.map(role => snapshot[role].name + ' · ' +
+    const role = sourceRole();
+    const from = role === 'both' ? 'каждая цель' : snapshot[role].name;
+    preview.textContent = 'Источник — ' + from + '. ' + targets.map(role => snapshot[role].name + ' · ' +
       signed(readValue(snapshot, reference(), role, caster.value as CombatRole))).join(' / ');
   }
   const stacks = input('stacks');
@@ -171,7 +176,7 @@ export function createEffectEditor(actions: EffectActions) {
     const fromStat = valueType.value === 'parameter';
     value.disabled = value.parentElement!.hidden = fromStat;
     for (const field of [sign, source, parameter, mode]) field.disabled = field.parentElement!.hidden = !fromStat;
-    const allowed = valueParameters(source.value === 'caster' ? caster.value as CombatRole : resolve());
+    const allowed = valueParameters(sourceRole());
     const previous = parameter.value as ParameterValue['Parameter'];
     parameter.replaceChildren(...allowed.map(key => new Option(key, key)));
     parameter.value = allowed.includes(previous) ? previous : 'DEF';
@@ -209,7 +214,8 @@ export function createEffectEditor(actions: EffectActions) {
         showQueue();
       } });
       remove.setAttribute('aria-label', 'Удалить ' + effect.name);
-      const source = effect.caster ? ' (' + snapshot[effect.caster].name + ')' : '';
+      const role = typeof effect.value === 'number' ? undefined : valueSource(effect.value.Source, effect.caster, effect.target);
+      const source = role && role !== 'both' ? ' (' + snapshot[role].name + ')' : '';
       const flags = [effect.ignoreDef && 'Ignore DEF', effect.ignoreShld && 'Ignore SHLD'].filter(Boolean);
       row.append(`${index + 1}. ${effect.name} · ${target} · ${attributes[effect.attribute].label} ${valueText(effect.value)}${source} · ×${effect.stacks}` + flags.map(flag => ' · ' + flag).join(''), remove);
       return row;
@@ -219,7 +225,7 @@ export function createEffectEditor(actions: EffectActions) {
   function current() {
     return debugEffect({
       name: name.value, comboStacking: input('comboStacking').checked, target: resolve(), attribute: attribute.value as Attribute, value: valueType.value === 'number' ? value.valueAsNumber : reference(),
-      ...(valueType.value === 'parameter' && source.value === 'caster' && { caster: caster.value as CombatRole }),
+      ...(valueType.value === 'parameter' && source.value !== 'target' && { caster: caster.value as CombatRole }),
       restacking: restacking.value as EffectDefinition['restacking'],
       frequency: frequency.value as EffectDefinition['frequency'],
       stacks: stacks.valueAsNumber, unit: unit.value as EffectDefinition['unit'],

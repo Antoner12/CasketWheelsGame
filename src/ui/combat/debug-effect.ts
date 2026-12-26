@@ -5,6 +5,6 @@ export function debugEffect(fields: Omit<EffectDefinition, 'id'>): EffectDefinit
   const { attribute, value, frequency, unit, comboStacking, restacking, restore, ignoreDef } = fields;
   const name = fields.name.trim();
   const id = 'debug.' + JSON.stringify([name, attribute, value, frequency, unit, comboStacking, restacking, !!restore, !!ignoreDef, !!fields.ignoreShld,
-    ...(typeof value !== 'number' && value.Source === 'caster' ? [fields.caster] : [])]);
+    ...(typeof value !== 'number' && value.Source !== 'target' ? [fields.caster] : [])]);
   return { ...fields, name, id };
 }

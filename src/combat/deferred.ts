@@ -1,3 +1,4 @@
+import type { CombatRole } from './entity.ts';
 import type { LibraryAbility } from '../content/ability.ts';
 import type { CombatSystem } from './combat-system.ts';
 
@@ -6,6 +7,31 @@ import { impactTarget } from './impacts.ts';
 function specialKey(ability: Exclude<LibraryAbility, { effects: unknown }>) {
   return ability.mechanic === 'stun' ? 'opponent:' + ability.name
     : impactTarget(ability.mechanic, ability.caster) + ':' + ability.mechanic;
+}
+
+// The first part of the queue belongs to the encounter, not to the hero's
+// persistent progression. Recompute amounts from the loadout until battle start.
+export class DeferredShields {
+  private disabled = new Set<CombatRole>();
+
+  entries(playerDef: number, enemyDef: number) {
+    return (['player', 'opponent'] as const).flatMap(target => {
+      const amount = Math.floor((target === 'player' ? playerDef : enemyDef) / 5);
+      if (amount < 1 || this.disabled.has(target)) return [];
+      return [{ target, amount, name: 'Врожденный щит' }];
+    });
+  }
+
+  remove(target: CombatRole) { this.disabled.add(target); }
+  restore(target: CombatRole) { this.disabled.delete(target); }
+  get hasRemoved() { return this.disabled.size > 0; }
+  reset() { this.disabled.clear(); }
+
+  take(playerDef: number, enemyDef: number) {
+    const entries = this.entries(playerDef, enemyDef);
+    this.reset();
+    return entries;
+  }
 }
 
 interface Entry {

@@ -32,9 +32,9 @@ export function resolveAbility(library: Library, id: string | null, caster?: Com
   return {
     ...info,
     effects: () => card.Effects.map((e, index) => ({
-      id: `${card.ID}:${index}` + (typeof e.Value !== 'number' && e.Value.Source === 'caster' && e.Target === 'both' ? ':' + caster : ''),
+      id: `${card.ID}:${index}` + (typeof e.Value !== 'number' && e.Value.Source !== 'target' && e.Target === 'both' ? ':' + caster : ''),
       name: e.Name, target: resolveTarget(caster ?? 'player', e.Target),
-      ...(typeof e.Value !== 'number' && e.Value.Source === 'caster' && { caster }),
+      ...(typeof e.Value !== 'number' && e.Value.Source !== 'target' && { caster }),
       attribute: parameters[e.Parameter], value: e.Value, frequency: e.Frequency,
       stacks: e.Stacks, unit: e.Duration_Unit, comboStacking: e.Combo_Stacking, restacking: e.Restacking,
       infinite: e.Infinite, restore: e.Restore, ignoreDef: e.Ignore_DEF, ignoreShld: e.Ignore_SHLD,

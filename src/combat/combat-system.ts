@@ -1,3 +1,4 @@
+import type { DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, withHp, withResources } from './entity.ts';
 import type {
   CombatEntity,
@@ -222,6 +223,7 @@ export class CombatSystem {
     opponent: CombatOpponentInit,
     location: CombatLocation = {},
     rules: Partial<TurnRules> = {},
+    shields?: DeferredShields,
   ) {
     if (player.id === opponent.id) {
       throw new Error('Combat participants must have unique IDs');
@@ -250,7 +252,10 @@ export class CombatSystem {
       ...noStun,
       status: getStatus(playerEntity, opponentEntity),
     });
-    this.currentState = this.initialState;
+    // Setup exclusions belong to this encounter only. Restart uses the default grants.
+    this.currentState = shields?.hasRemoved ? Object.freeze({
+      ...this.initialState, ...initialStats(playerEntity, opponentEntity, shields), impacts,
+    }) : this.initialState;
     this.rules = configureTurn(rules);
 
     this.environmentalWeight = location.environmentalWeight ?? slotWeights.normal.ENV;

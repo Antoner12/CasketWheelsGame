@@ -24,13 +24,13 @@ export class BattleSetupScene extends Phaser.Scene {
         return this.sessions.get(id)!;
       },
       back: () => this.scene.start(sceneKeys.debugMenu),
-      start: (character, enemy, casket, progress) => {
+      start: (character, enemy, casket, progress, shields) => {
         this.casket = casket;
         this.character = character;
         this.enemy = enemy;
         const battle = testBattle(library, character, enemy, casket);
         this.scene.start(sceneKeys.combat, {
-          progress,
+          progress, shields,
           participants: battle.participants,
           location: battle.location,
           sprites: battle.sprites,

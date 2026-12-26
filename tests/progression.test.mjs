@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PlayerProgress } from '../src/progression.ts';
 import { CombatSystem } from '../src/combat/combat-system.ts';
-import { DeferredEffects } from '../src/combat/deferred.ts';
+import { DeferredEffects, DeferredShields } from '../src/combat/deferred.ts';
 import { resolveAbility } from '../src/content/ability.ts';
 import { deferredRows } from '../src/ui/deferred.ts';
 import { createTestBattle, library, testCombatants } from './library.mjs';
@@ -233,4 +233,40 @@ test('reset clears progression and earned bonuses while keeping manual queue ent
   assert.deepEqual(b.state.player, createTestBattle().state.player);
   assert.equal(b.state.opponent, enemy);
   assert.deepEqual(b.state.activeEffects.map(e => e.target), ['opponent']);
+});
+
+test('innate grants follow loadout and progression, exclusions last one encounter only', () => {
+  const shields = new DeferredShields();
+  const hero = { ...testCombatants.player, def: 54 };
+  const enemy = { ...testCombatants.opponent, def: 10 };
+  const progress = new PlayerProgress(library);
+  assert.deepEqual(shields.entries(hero.def, 4).map(e => e.amount), [10]);
+  progress.setExperience(10);
+  progress.allocate('def', progress.prepare(hero));
+  const player = progress.prepare(hero);
+  assert.deepEqual(shields.entries(player.def, enemy.def).map(e => e.amount), [11, 2]);
+  shields.remove('player');
+  assert.deepEqual(shields.entries(player.def, enemy.def).map(e => e.target), ['opponent']);
+  const b = new CombatSystem(player, enemy, {}, {}, shields);
+  progress.deferred.activate(b);
+  assert.deepEqual([b.state.player.shld, b.state.opponent.shld], [3, 2]);
+  assert.equal(shields.hasRemoved, false);
+  b.restart();
+  assert.deepEqual([b.state.player.shld, b.state.opponent.shld], [11, 2]);
+  shields.remove('opponent');
+  const next = new CombatSystem(player, enemy, {}, {}, shields);
+  assert.deepEqual([next.state.player.shld, next.state.opponent.shld], [11, 0]);
+  next.restart({ keepStats: true });
+  assert.deepEqual([next.state.player.shld, next.state.opponent.shld], [11, 2]);
+});
+
+test('both innate grants can be disabled or restored independently of library casts', () => {
+  const shields = new DeferredShields();
+  shields.remove('player');
+  shields.remove('opponent');
+  assert.deepEqual(shields.entries(5, 5), []);
+  shields.restore('player');
+  assert.deepEqual(shields.entries(5, 5).map(e => e.target), ['player']);
+  shields.reset();
+  assert.equal(shields.entries(5, 5).length, 2);
 });

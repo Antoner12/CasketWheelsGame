@@ -226,3 +226,42 @@ test('paying blood, taking damage and healing update dependent stats immediately
   b.restoreHealth('player');
   assert.equal(b.state.player.lck,11);
 });
+
+test('opponent source reads the other fighter even for a self cast, fixed and dynamic', () => {
+  for (const mode of ['fixed', 'dynamic']) {
+    const b = createTestBattle('Scel1', 'StrDummy');
+    b.applyEffect(effect('power', 'atk', ref('SHLD', 'opponent', 1, mode), { caster: 'player' }));
+    assert.equal(b.state.player.atk, 4);
+    turn(b, ['ATK', 'ENV', 'ENV']);
+    assert.equal(b.state.opponent.shld, 0);
+    assert.equal(b.state.player.atk, mode === 'fixed' ? 4 : 2);
+    b.removeEffect('power', 'player');
+    assert.equal(b.state.player.atk, 2);
+  }
+});
+
+test('opponent source in library cards uses real actor fields and requires a caster', () => {
+  const data = structuredClone(files);
+  const card = data['abilities/AtkBoost.json'];
+  card.Effects[0].Value = ref('BLD', 'opponent');
+  const cards = loadLibrary(data);
+  const ability = cards.abilities.get('AtkBoost');
+  assert.equal(canCast(ability, 'player'), false);
+  assert.equal(canCast(ability, 'opponent'), true);
+  const b = createTestBattle();
+  b.updatePlayer({ bld: 7 });
+  b.castAbility(resolveAbility(cards, 'AtkBoost', 'opponent'));
+  assert.equal(b.state.opponent.atk, 9);
+  for (const field of ['STR', 'LVL', 'BLD']) {
+    assert.throws(() => b.applyEffect(effect('bad', 'atk', ref(field, 'opponent'), { caster: 'player' })), RangeError);
+  }
+  assert.throws(() => b.applyEffect(effect('bad', 'atk', ref('DEF', 'opponent'), { target: 'both' })), RangeError);
+});
+
+test('opponent references participate in cross-fighter cycle detection', () => {
+  const b = createTestBattle();
+  b.applyEffect(effect('power', 'atk', ref('DEF', 'opponent'), { caster: 'player' }));
+  const events = b.applyEffect(effect('armor', 'def', ref('ATK', 'opponent'), { caster: 'opponent', target: 'opponent' }));
+  assert.equal(events[0].kind, 'cycle');
+  assert.equal(b.state.activeEffects.length, 1);
+});

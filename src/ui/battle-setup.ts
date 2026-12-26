@@ -1,3 +1,4 @@
+import { DeferredShields } from '../combat/deferred';
 import type { Library } from '../content/library';
 import { defaults, testBattle } from '../encounters/test-battle';
 import { createButton } from './button';
@@ -12,7 +13,7 @@ import './battle-setup.css';
 
 interface Actions {
   progress(id: string): PlayerProgress;
-  start(character: string, enemy: string, casket: string, progress: PlayerProgress): void;
+  start(character: string, enemy: string, casket: string, progress: PlayerProgress, shields: DeferredShields): void;
   back(): void;
 }
 
@@ -90,20 +91,37 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
   refreshCaster();
   const progress = () => actions.progress(character.value);
   const pending = screen.querySelector('.setup-pending')!;
+  const shields = new DeferredShields();
+  let enemyDef = 0;
+  character.onchange = () => { shields.restore('player'); update(); };
+  enemy.onchange = () => { shields.restore('opponent'); update(); };
   function renderQueue() {
     const queue = progress().deferred;
+    const innate = shields.entries(player.def, enemyDef);
     const rows = deferredRows(queue);
     pending.replaceChildren();
-    if (!rows.length) pending.textContent = 'Нет эффектов';
-    for (const { key, text } of rows) {
+    function append(text: string, removeEffect: () => void) {
       const row = document.createElement('span');
-      const remove = createButton({ label: '×', onPress: () => { queue.remove(key); renderQueue(); } });
+      const remove = createButton({ label: '×', onPress: () => { removeEffect(); renderQueue(); } });
       remove.setAttribute('aria-label', 'Снять эффект ' + text);
       row.append(text, remove);
       pending.append(row);
     }
-    if (rows.length) pending.append(createButton({
-      label: 'Снять все эффекты', onPress: () => { queue.clear(); renderQueue(); },
+    for (const { target, name, amount } of innate) {
+      const side = target === 'player' ? 'Игрок' : 'Враг';
+      append(`${side} · ${name} · ${amount} SHLD`, () => shields.remove(target));
+    }
+    for (const { key, text } of rows) append(text, () => queue.remove(key));
+    if (innate.length || rows.length) pending.append(createButton({
+      label: 'Снять все эффекты', onPress: () => {
+        for (const { target } of innate) shields.remove(target);
+        queue.clear();
+        renderQueue();
+      },
+    }));
+    else pending.textContent = 'Нет эффектов';
+    if (shields.hasRemoved) pending.append(createButton({
+      label: 'Вернуть врожденные щиты', onPress: () => { shields.reset(); renderQueue(); },
     }));
   }
   form.onsubmit = event => {
@@ -129,6 +147,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
   function update() {
     const battle = testBattle(library, character.value, enemy.value, coffin.value);
     const { opponent } = battle.participants;
+    enemyDef = opponent.def;
     const equipped = progress().prepare(battle.participants.player);
     player = equipped;
     const { character: hero, casket } = battle;
@@ -155,7 +174,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
 
   screen.querySelector('.setup-actions')!.append(
     createButton({ label: 'Назад', onPress: actions.back }),
-    createButton({ label: 'Начать бой', style: 'primary', onPress: () => actions.start(character.value, enemy.value, coffin.value, progress()) }),
+    createButton({ label: 'Начать бой', style: 'primary', onPress: () => actions.start(character.value, enemy.value, coffin.value, progress(), shields) }),
   );
   host.replaceChildren(screen);
   update();
