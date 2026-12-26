@@ -71,7 +71,7 @@ export function normalizeEffect(input: EffectDefinition): Required<EffectDefinit
 }
 
 const limit = Number.MAX_SAFE_INTEGER;
-export function magnitude(effect: ActiveEffect) {
+export function magnitude(effect: Pick<EffectDefinition, 'value' | 'stacks' | 'restacking'>) {
   const count = effect.restacking === 'Duration+Magnitude' ? effect.stacks : 1;
   return Math.max(-limit, Math.min(limit, effect.value * count));
 }

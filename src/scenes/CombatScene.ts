@@ -5,7 +5,9 @@ import { spin } from '../combat/slots';
 import type { SpinSymbols } from '../combat/symbols';
 import type { TurnRules } from '../combat/turn';
 import { library } from '../content';
-import { resolveAbility } from '../encounters/test-battle';
+import { resolveAbility } from '../content/ability';
+import { PlayerProgress } from '../progression';
+import { createLevelUp } from '../ui/level-up';
 import { sceneKeys } from '../config';
 import { wait } from '../ui/combat/animation';
 import { encounterFaces } from '../ui/combat/reels';
@@ -15,6 +17,7 @@ import type { CasketInfo } from '../ui/combat/battle-menu';
 import type { CombatSprites } from '../ui/combat/view';
 
 export interface CombatSceneData {
+  progress?: PlayerProgress;
   participants: { player: CombatPlayerInit; opponent: CombatOpponentInit };
   location?: CombatLocation;
   rules?: Partial<TurnRules>;
@@ -28,6 +31,8 @@ export interface CombatSceneData {
 }
 
 export class CombatScene extends Phaser.Scene {
+  private progress!: PlayerProgress;
+  private levelUp!: ReturnType<typeof createLevelUp>;
   private encounter!: CombatSceneData;
   private combat!: CombatSystem;
   private view!: ReturnType<typeof mountCombatView>;
@@ -40,8 +45,10 @@ export class CombatScene extends Phaser.Scene {
 
   init(encounter: CombatSceneData) {
     this.encounter = encounter;
+    this.progress = encounter.progress ?? new PlayerProgress(library);
     const { participants, location, rules } = encounter;
     this.combat = new CombatSystem(participants.player, participants.opponent, location, rules);
+    this.progress.deferred.activate(this.combat);
   }
 
   create() {
@@ -66,6 +73,7 @@ export class CombatScene extends Phaser.Scene {
           this.cancelPlayback();
           if (!keepStats) return this.scene.start(sceneKeys.setup);
           this.combat.restart({ keepStats });
+          this.progress.deferred.activate(this.combat);
           this.view.reset();
           this.renderCombat();
         },
@@ -133,6 +141,10 @@ export class CombatScene extends Phaser.Scene {
       enemySkill: opponent.secondaryAbility?.name,
     }, landscape);
 
+    this.levelUp = createLevelUp(host, library, stat => {
+      this.progress.allocate(stat, this.combat);
+      this.renderCombat();
+    });
     if (debug) this.debuggerPanel = mountDebugger();
 
     this.renderCombat();
@@ -140,6 +152,7 @@ export class CombatScene extends Phaser.Scene {
       this.cancelPlayback();
       this.debuggerPanel?.remove();
       this.debuggerPanel = undefined;
+      this.levelUp.remove();
       this.view.remove();
     });
   }
@@ -148,6 +161,10 @@ export class CombatScene extends Phaser.Scene {
     const { turn, escapePenalty } = this.combat;
     this.view.render(state, turn, escapePenalty);
     this.debuggerPanel?.render(state, this.combat.distributionFor(state), turn);
+    if (!this.playback && turn.canEditStats) {
+      this.progress.setExperience(state.player.xp);
+      this.levelUp.show(state.player, state.status === 'ongoing', state.baseStats.player);
+    }
   }
 
   private cancelPlayback() {
