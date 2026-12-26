@@ -141,7 +141,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
     const skill = [equipped.casketAbility?.name, equipped.characterAbility?.name].filter(Boolean).join(' · ') || '—';
     screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}`;
     screen.querySelector('.setup-enemy')!.textContent =
-      `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}  ·  Награда ${opponent.xpBounty} XP`;
+      `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}  ·  Награда ${opponent.xpBounty} XP и ${opponent.bldBounty} BLD`;
     screen.querySelector('.setup-ability')!.textContent = opponent.secondaryAbility?.name ?? 'Без способности';
     screen.querySelector('.setup-level span')!.textContent = `Ур. ${player.level} · ${player.xp} XP`;
     renderQueue();

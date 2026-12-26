@@ -93,7 +93,8 @@ const parsers = {
     STR: integer(d, 'STR'), DEF: integer(d, 'DEF'), LCK: integer(d, 'LCK'),
   }),
   enemies: (d: Row) => ({
-    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
+    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
+    BLD_Bounty: integer(d, 'BLD_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
     ATK: integer(d, 'ATK', 0), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
   locations: (d: Row) => ({

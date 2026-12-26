@@ -2,6 +2,7 @@
   "ID": "StrDummy",
   "Name": "Сильный Дамми",
   "XP_Bounty": 10,
+  "BLD_Bounty": 100,
   "Max_HP": 500,
   "ATK": 5,
   "DEF": 10,

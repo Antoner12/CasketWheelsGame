@@ -170,25 +170,31 @@ test('XP from the winning Frenzy turn queues a level bonus for the next fight', 
 });
 
 test('victory pays the configured bounty once, including a level threshold', () => {
-  for (const [id, bounty] of [['Dummy', 5], ['Dog1', 3], ['StrDummy', 10]]) {
+  for (const [id, bounty, blood] of [['Dummy', 5, 10], ['Dog1', 3, 10], ['StrDummy', 10, 100]]) {
     const b = createTestBattle('Scel1', id);
-    b.updatePlayer({ xp: 10 - bounty });
+    b.updatePlayer({ xp: 10 - bounty, bld: 7 });
     b.updateOpponent({ currentHp: 1 });
     if (b.state.opponent.shld) turn(b, 'ATK');
     turn(b, 'ATK');
     assert.equal(b.state.status, 'victory');
     assert.equal(b.state.victoryXp, bounty);
+    assert.equal(b.state.victoryBld, blood);
+    assert.equal(b.state.player.bld, 7 + blood);
     assert.equal(b.state.player.availableStatPoints, 1);
     b.updatePlayer({ def: 4 });
     assert.equal(b.state.player.xp, 10);
     b.restart({ keepStats: true });
     assert.equal(b.state.victoryXp, undefined);
-    b.escape();
+    assert.equal(b.state.victoryBld, undefined);
+    assert.equal(b.state.player.bld, 7 + blood);
+    const penalty = b.escape();
+    assert.equal(b.state.player.bld, 7 + blood - penalty.bldLoss);
     assert.equal(b.state.player.xp, 10);
   }
   const lost = createTestBattle();
   lost.updatePlayer({ currentHp: 0 });
   assert.equal(lost.state.player.xp, 0);
+  assert.equal(lost.state.player.bld, 0);
 });
 
 test('removing a grouped row keeps other targets and components intact', () => {

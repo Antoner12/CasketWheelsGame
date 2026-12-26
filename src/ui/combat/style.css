@@ -33,6 +33,11 @@
   outline: none;
 }
 
+.combat-header:has(.combat-result:not(:empty)) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .combat-result {
   flex-shrink: 0;
   margin: 0;

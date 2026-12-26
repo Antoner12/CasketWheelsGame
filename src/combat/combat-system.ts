@@ -32,6 +32,7 @@ export interface CombatState extends EffectState {
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
   readonly victoryXp?: number;
+  readonly victoryBld?: number;
 }
 
 interface ImpactGrant {
@@ -115,6 +116,7 @@ export interface CombatPlayerInit extends PlayerEntityInit {
 
 export interface CombatOpponentInit extends OpponentEntityInit {
   readonly xpBounty?: number;
+  readonly bldBounty?: number;
   readonly startingImpacts?: Partial<Record<Impact, number>>;
   readonly secondaryAbility?: SpecialAction | ImpactAction;
 }
@@ -183,6 +185,7 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 export class CombatSystem {
   private readonly initialState: CombatState;
   private readonly xpBounty: number;
+  private readonly bldBounty: number;
   private readonly environmentalWeight: number;
   private readonly characterAbility?: CombatPlayerInit['characterAbility'];
   private readonly casketAbility?: CombatPlayerInit['casketAbility'];
@@ -206,6 +209,8 @@ export class CombatSystem {
 
     this.xpBounty = opponent.xpBounty ?? 0;
     if (!Number.isSafeInteger(this.xpBounty) || this.xpBounty < 0) throw new RangeError('Invalid XP bounty');
+    this.bldBounty = opponent.bldBounty ?? 0;
+    if (!Number.isSafeInteger(this.bldBounty) || this.bldBounty < 0) throw new RangeError('Invalid BLD bounty');
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
     const stats = initialStats(playerEntity, opponentEntity);
@@ -523,10 +528,10 @@ export class CombatSystem {
     const status = state.status === 'ongoing' ? getStatus(state.player, state.opponent) : state.status;
     if (status === 'ongoing' || state.status !== 'ongoing') return state;
     const finished = clearEffects(Object.freeze({ ...state, status }));
-    if (status !== 'victory' || !this.xpBounty) return finished;
+    if (status !== 'victory' || (!this.xpBounty && !this.bldBounty)) return finished;
     const { player } = finished;
-    const rewarded = withResources(player, player.xp + this.xpBounty, player.bld);
-    return Object.freeze({ ...finished, player: rewarded, victoryXp: rewarded.xp - player.xp });
+    const rewarded = withResources(player, player.xp + this.xpBounty, player.bld + this.bldBounty);
+    return Object.freeze({ ...finished, player: rewarded, victoryXp: rewarded.xp - player.xp, victoryBld: rewarded.bld - player.bld });
   }
 
   private updateParticipants(state: CombatState): void {

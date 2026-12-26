@@ -44,7 +44,8 @@ export function testBattle(library: Library, characterId = defaults.character, e
   }
   const opponent = {
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,
-    xpBounty: enemy.XP_Bounty, maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
+    xpBounty: enemy.XP_Bounty, bldBounty: enemy.BLD_Bounty,
+    maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
     secondaryAbility,
   } satisfies CombatOpponentInit;
   const location: CombatLocation = {

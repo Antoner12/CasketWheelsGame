@@ -45,7 +45,7 @@ npm run preview
 | --- | --- | --- |
 | `characters/` | [Скелет](src/content/characters/Scel1.json) | `Type`, `STR`, `DEF`, `LCK`, `Ability`, `Sprite`, `Special_Name`, `Flavor_Text` |
 | `caskets/` | [Старый гроб](src/content/caskets/Old_casket.json) | `STR`, `DEF`, `LCK`, `Sprite`, `Ability`, `Special_Name`, `Flavor_Text` |
-| `enemies/` | [Дамми Враг](src/content/enemies/Dummy.json) | `XP_Bounty`, `Max_HP`, `ATK`, `DEF`, `LCK`, `Sprite`, `Ability`, `Tvor_Name`, `Flavor_Text` |
+| `enemies/` | [Дамми Враг](src/content/enemies/Dummy.json) | `XP_Bounty`, `BLD_Bounty`, `Max_HP`, `ATK`, `DEF`, `LCK`, `Sprite`, `Ability`, `Tvor_Name`, `Flavor_Text` |
 | `abilities/` | [Миазмы](src/content/abilities/GraveMiasm.json), [оглушение](src/content/abilities/Stun_1.json) | `Type`, `Icon` и либо `Effects` для `SMP`, либо `Mechanic` и `Combo` для `Special`. Оглушение также требует `Duration` и `StunSlotsMultiplier` |
 | `locations/` | [Кладбище](src/content/locations/GraveyardDebug.json) | `Sprite`, `Ability`, `Environmental_Weight`, `Music` |
 | `items/` | [Броня](src/content/items/Dummy%20Armor.json) | `Category`, `Stat`, `Stat_gain`, `Sprite`, `Ability`, `Flavor_Text` |
@@ -395,3 +395,15 @@ npm run preview
 - В **Настройке битвы → Отложенные эффекты** крестик удаляет все стаки выбранной строки для указанной стороны. Остальные части составной способности сохраняются. **Снять все эффекты** очищает очередь выбранного героя.
 - **Сбросить уровень** в настройке битвы и в редакторе статов возвращает выбранного героя на первый уровень с 0 XP и базовыми характеристиками с учётом гроба. Отложенные бонусы прокачки удаляются, вручную добавленные эффекты в очереди сохраняются.
 - В бою сброс также восстанавливает HP до базового максимума с учётом гроба, обнуляет BLD, снимает щиты и статусы игрока. Врождённый щит начисляется только при начале новой встречи. Враг, журнал и исход боя сохраняются.
+
+### Раунд 9.2. Кровь за победу
+
+Поле `BLD_Bounty` в карточке врага задаёт награду кровью. Обе награды видны при выборе врага и в результате боя.
+
+| Враг | XP_Bounty | BLD_Bounty |
+| --- | ---: | ---: |
+| Дамми Враг (`Dummy`) | 5 | 10 |
+| Безумная собака (`Dog1`) | 3 | 10 |
+| Сильный Дамми (`StrDummy`) | 10 | 100 |
+
+При победе XP и BLD прибавляются к текущим значениям одновременно и только один раз, до распределения очков уровня. При поражении или побеге награды нет. Для проверки начислите 500 BLD в редакторе статов и победите Сильного Дамми без трат и других поступлений крови. После прокачки останется 600 BLD.
