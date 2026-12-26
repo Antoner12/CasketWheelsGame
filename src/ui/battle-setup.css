@@ -110,3 +110,38 @@
   min-block-size: clamp(46px, 6.5dvh, 58px);
   font-size: 1.05rem;
 }
+
+.setup-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px 9px;
+  font-weight: 700;
+  gap: 5px;
+}
+.setup-side .menu-button {
+  min-block-size: 41px;
+  width: auto;
+  font-size: .86rem;
+  padding: 6px 9px;
+}
+.setup-queue h2 { font-size: 1rem; margin: 9px 9px 5px; }
+.setup-pending { display: grid; gap: 4px; padding: 0 9px 9px; font-variant-numeric: tabular-nums; }
+.setup-queue summary {
+  border-top: 1px solid;
+  font-weight: 700;
+  background: var(--lcd-medium-light);
+  padding: 12px 9px;
+  cursor: pointer;
+}
+.setup-queue label { grid-template-columns: auto minmax(0, 1fr); }
+.setup-queue form { display: grid; padding-bottom: 12px; }
+.setup-queue button { margin: 10px 9px 0; }
+.setup-queue input {
+  background: var(--lcd-light);
+  color: inherit;
+  font: inherit;
+  border: 1px solid;
+  min-width: 0;
+  padding: 10px;
+}

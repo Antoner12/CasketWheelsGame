@@ -1,5 +1,5 @@
-import { createOpponent, createPlayer, statsFromStrength, withHp, withResources } from './entity.ts';
-import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit } from './entity.ts';
+import { createOpponent, createPlayer, spendStatPoint, statsFromStrength, withHp, withResources } from './entity.ts';
+import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit, PrimaryStat } from './entity.ts';
 
 import { emptyImpacts, redirectDamage, type ImpactStacks } from './impacts.ts';
 import { emptyShield, grantShield, spendShield } from './shield.ts';
@@ -15,8 +15,10 @@ export function attributesFor(target: EffectTarget): readonly Attribute[] {
   return target === 'player' ? [...playerOnly, ...common] : common;
 }
 
-function baseStats(player: PlayerEntity, opponent: OpponentEntity) {
-  function shared({ lck, def, atk, maxHp }: OpponentEntity | PlayerEntity) {
+type SharedStats = Pick<CombatEntity, 'lck' | 'def' | 'atk' | 'maxHp'>;
+
+function baseStats(player: PlayerEntity, opponent: SharedStats) {
+  function shared({ lck, def, atk, maxHp }: SharedStats) {
     return { lck, def, atk, maxHp };
   }
   return Object.freeze({
@@ -85,6 +87,14 @@ export function clearBonuses<S extends BattleStats>(state: S): S {
     ...state, impacts: emptyImpacts,
     player: { ...state.player, ...emptyShield }, opponent: { ...state.opponent, ...emptyShield },
   }, emptyBonuses);
+}
+
+// Spend against permanent stats, then reapply live modifiers without rebuilding shields.
+export function upgradePlayer<S extends BattleStats>(state: S, stat: PrimaryStat): S | null {
+  const player = spendStatPoint({ ...state.player, ...state.baseStats.player }, stat);
+  if (!player) return null;
+  const base = baseStats(player, state.baseStats.opponent);
+  return project({ ...state, player, baseStats: base }, state.bonuses);
 }
 
 export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o: OpponentStatEdit): S {

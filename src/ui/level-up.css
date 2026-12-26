@@ -1,0 +1,51 @@
+body:has(.level-up[open]) { overflow: hidden; }
+.level-up {
+  width: min(390px, 94vw);
+  max-width: 94vw;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+  border: 2px solid;
+  color: var(--lcd-dark);
+  background: var(--lcd-light);
+  box-shadow: 0 5px var(--lcd-dark);
+  text-align: center;
+}
+.level-up::backdrop { background: rgb(23 37 27 / 70%); }
+.level-up section {
+  display: grid;
+  padding: 18px 16px 21px;
+  max-height: 90dvh;
+  overflow: auto;
+  gap: 12px;
+}
+.level-up h2 { font-size: 1.5rem; letter-spacing: -.03em; margin: 0; outline: none; }
+.level-up p {
+  margin: 0;
+  padding-bottom: 12px;
+  border-bottom: 2px solid;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.level-up section > div { display: flex; gap: 10px; }
+.level-up .menu-button {
+  margin: 0;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 1.1rem;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+.level-up small { font-size: .85rem; font-weight: 580; }
+.level-up button:disabled { opacity: .55; cursor: default; }
+.level-sparks { position: absolute; inset: 0; pointer-events: none; }
+.level-sparks i {
+  position: absolute;
+  top: 4px;
+  width: 3px;
+  height: 3px;
+  opacity: 0;
+  background: var(--lcd-light);
+  box-shadow: 0 0 5px 1px var(--lcd-light);
+}
+.level-sparks i:nth-child(3n) { height: 7px; background: var(--lcd-medium-light); }

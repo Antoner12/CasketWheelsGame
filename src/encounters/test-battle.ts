@@ -1,9 +1,9 @@
-import type { CombatLocation, CombatOpponentInit, CombatPlayerInit, CombatAbility } from '../combat/combat-system.ts';
-import { resolveTarget } from '../combat/over-time.ts';
+import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../combat/combat-system.ts';
+import { resolveAbility } from '../content/ability.ts';
 import { createPlayer } from '../combat/entity.ts';
-import type { CombatRole } from '../combat/entity.ts';
 import type { Card, Library } from '../content/library.ts';
-import { parameters } from '../content/library.ts';
+
+export { resolveAbility };
 
 export const defaults = {
   character: 'Scel1', enemy: 'Dummy', casket: 'Old_casket', location: 'GraveyardDebug',
@@ -13,28 +13,6 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
   const value = entries.get(id);
   if (!value) throw Error(`Missing content ID: ${id}`);
   return value;
-}
-
-export function resolveAbility(library: Library, id: string | null, caster: CombatRole): CombatAbility | undefined {
-  if (!id) return;
-  const card = get(library.abilities, id);
-  const info = { name: card.Name, icon: card.Icon };
-  if (card.Type === 'Special' && card.Mechanic !== 'stun') {
-    return { ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic, caster };
-  }
-  if (card.Type === 'Special') return {
-    ...info, scaleWithCombo: card.Combo, mechanic: card.Mechanic,
-    duration: card.Duration, stunSlotsMultiplier: card.StunSlotsMultiplier,
-  };
-  return {
-    ...info,
-    effects: () => card.Effects.map((e, index) => ({
-      id: `${card.ID}:${index}`, name: e.Name, target: resolveTarget(caster, e.Target),
-      attribute: parameters[e.Parameter], value: e.Value, frequency: e.Frequency,
-      stacks: e.Stacks, unit: e.Duration_Unit, comboStacking: e.Combo_Stacking, restacking: e.Restacking,
-      infinite: e.Infinite, restore: e.Restore, ignoreDef: e.Ignore_DEF,
-    })),
-  };
 }
 
 function effectSource(library: Library, id: string | null) {

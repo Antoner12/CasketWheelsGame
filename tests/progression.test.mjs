@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PlayerProgress } from '../src/progression.ts';
+import { CombatSystem } from '../src/combat/combat-system.ts';
+import { DeferredEffects } from '../src/combat/deferred.ts';
+import { resolveAbility } from '../src/content/ability.ts';
+import { deferredLabels } from '../src/ui/deferred.ts';
+import { createTestBattle, library, testCombatants } from './library.mjs';
+
+const ability = (id, role = 'player') => resolveAbility(library, id, role);
+
+function turn(b, symbol) {
+  assert.ok(b.startSpin([symbol, symbol, symbol]));
+  b.reelStopped(2);
+  b.reelStopped(3);
+  assert.ok(b.acceptSpin());
+  b.completeTurn();
+  b.prepareTurn();
+}
+
+test('multiple choices retain XP overflow, recalculate STR and preserve live effects', () => {
+  const progress = new PlayerProgress(library);
+  const b = createTestBattle();
+  b.updatePlayer({ currentHp: 1, xp: 57 });
+  b.castAbility(ability('AtkBoost'));
+  assert.equal(b.state.player.availableStatPoints, 5);
+  for (const stat of ['def', 'def', 'lck', 'lck']) progress.allocate(stat, b);
+  assert.equal(b.state.player.currentHp, 1);
+  assert.equal(b.state.player.def, 3);
+  assert.equal(b.state.player.shld, 6);
+  assert.equal(b.state.player.lck, 8);
+  assert.equal(b.state.baseStats.player.lck, 3);
+  assert.equal(b.state.activeEffects.find(e => e.id === 'LVLUP_LCK:0').stacks, 6);
+  const p = progress.allocate('str', b);
+  assert.deepEqual([p.str, p.atk, p.currentHp, p.maxHp, p.shld], [3, 5, 15, 15, 6]);
+  assert.deepEqual([p.xp, p.level, p.availableStatPoints], [57, 6, 0]);
+  assert.equal(progress.allocate('def', b), null);
+  assert.equal(progress.deferred.entries.length, 0);
+  b.restart({ keepStats: true });
+  assert.deepEqual([b.state.player.lck, b.state.player.shld, b.state.player.atk], [3, 0, 3]);
+  b.updatePlayer({ xp: 60 });
+  assert.equal(b.state.player.availableStatPoints, 1);
+});
+
+test('out-of-combat choices are session-specific and do not modify cards or equipment', () => {
+  const progress = new PlayerProgress(library);
+  const template = testCombatants.player;
+  const before = JSON.stringify(library.characters.get(template.id));
+  progress.setExperience(53);
+  let p = { ...progress.prepare(template), currentHp: 1 };
+  for (const stat of ['def', 'def', 'lck', 'lck', 'str']) p = progress.allocate(stat, p);
+  assert.deepEqual([p.currentHp, p.maxHp, p.def, p.shld, p.lck], [15, 15, 3, 0, 3]);
+  assert.deepEqual(deferredLabels(progress.deferred), ['Игрок · 6 SHLD', 'Игрок · +5 LCK (6 ходов)']);
+  const start = () => {
+    const b = new CombatSystem(progress.prepare(template), testCombatants.opponent);
+    progress.deferred.activate(b);
+    return b;
+  };
+  const b = start();
+  assert.equal(progress.deferred.entries.length, 0);
+  assert.deepEqual([b.state.player.shld, b.state.player.lck, b.state.player.xp], [6, 8, 53]);
+  const next = start();
+  assert.deepEqual([next.state.player.shld, next.state.player.lck, next.state.player.def], [0, 3, 3]);
+  assert.equal(next.state.player.availableStatPoints, 0);
+  assert.deepEqual(new PlayerProgress(library).prepare(template), template);
+  assert.equal(JSON.stringify(library.characters.get(template.id)), before);
+});
+
+test('XP earned on a stun spin opens a point only after the turn, with no free heal', () => {
+  const b = createTestBattle();
+  b.updatePlayer({ xp: 9, currentHp: 4 });
+  turn(b, 'CASKET');
+  turn(b, 'XP');
+  assert.equal(b.state.player.xp, 12);
+  const progress = new PlayerProgress(library);
+  progress.allocate('def', b);
+  assert.deepEqual([b.state.player.shld, b.state.player.currentHp], [3, 4]);
+  assert.equal(b.state.stunSpinsRemaining, 2);
+});
+
+test('post-battle level rewards wait for a new encounter, including a keep-stats restart', () => {
+  const b = createTestBattle();
+  const progress = new PlayerProgress(library);
+  b.updateOpponent({ currentHp: 0 });
+  b.updatePlayer({ xp: 20 });
+  progress.allocate('def', b);
+  progress.allocate('lck', b);
+  assert.equal(b.state.status, 'victory');
+  assert.deepEqual([b.state.player.shld, b.state.player.lck], [0, 2]);
+  b.restart({ keepStats: true });
+  progress.deferred.activate(b);
+  assert.deepEqual([b.state.player.shld, b.state.player.lck], [3, 7]);
+});
+
+test('queued library casts use ordinary durations and independent shield portions exactly once', () => {
+  const q = new DeferredEffects();
+  const b = createTestBattle('Scel1', 'StrDummy');
+  q.add(ability('LVLUP_SHLD'), 2);
+  q.add(ability('LVLUP_LCK'), 2);
+  assert.deepEqual([b.state.player.shld, b.state.player.lck], [0, 1]);
+  q.activate(b);
+  q.activate(b);
+  assert.deepEqual(b.state.player.shieldChunks.map(c => c.remaining), [3, 3]);
+  for (let i = 6; i > 0; i--) {
+    assert.equal(b.state.activeEffects[0].stacks, i);
+    assert.equal(b.state.player.lck, 6);
+    turn(b, 'ATK');
+  }
+  assert.equal(b.state.player.lck, 1);
+  assert.deepEqual(b.state.activeEffects, []);
+  b.restart();
+  q.activate(b);
+  assert.deepEqual([b.state.player.shld, b.state.player.lck], [0, 1]);
+});
+
+test('deferred periodic damage waits for the normal tick and follows native magnitude decay', () => {
+  const b = createTestBattle();
+  const q = new DeferredEffects();
+  q.add(ability('GraveMiasm', 'opponent'), 2);
+  assert.deepEqual(deferredLabels(q), ['Игрок · −4 HP (2 хода)']);
+  q.activate(b);
+  assert.equal(b.state.player.currentHp, 10);
+  assert.equal(b.history.length, 0);
+  turn(b, 'CASKET');
+  assert.equal(b.state.player.currentHp, 6);
+  turn(b, 'XP');
+  assert.equal(b.state.player.currentHp, 4);
+});
+
+test('deferred special abilities preserve caster, stun strength and order', () => {
+  const q = new DeferredEffects();
+  q.add(ability('Reflection', 'opponent'), 2);
+  q.add(ability('Cancel'), 3);
+  q.add(ability('Stun_3'));
+  q.add(ability('Stun_1'));
+  const b = createTestBattle();
+  q.activate(b);
+  assert.deepEqual(b.state.impacts.opponent, { Reflection: 2, Cancel: 3 });
+  assert.deepEqual(b.state.stunQueue.map(s => s.slotsMultiplier), [5, 1]);
+  assert.equal(b.state.stunSpinsRemaining, 2);
+});
+
+test('two deferred LifeStrikes repeat both effects without replacing casts by a combo', () => {
+  const q = new DeferredEffects();
+  q.add(ability('LifeStrike'), 2);
+  const b = createTestBattle();
+  q.activate(b);
+  assert.equal(b.state.opponent.currentHp, 4);
+  assert.equal(b.state.activeEffects[0].stacks, 4);
+});
+
+test('XP from the winning Frenzy turn queues a level bonus for the next fight', () => {
+  const b = createTestBattle();
+  const progress = new PlayerProgress(library);
+  b.updatePlayer({ xp: 9 });
+  b.updateOpponent({ currentHp: 1 });
+  turn(b, 'CASKET');
+  b.toggleDebugModifier('frenzy');
+  assert.ok(b.startSpin(['XP', 'POWER_ATK', 'BLD']));
+  b.reelStopped(2);
+  b.reelStopped(3);
+  b.acceptSpin();
+  assert.equal(b.state.status, 'victory');
+  assert.equal(progress.allocate('lck', b), null);
+  b.completeTurn();
+  assert.equal(progress.allocate('lck', b).lck, 2);
+  assert.deepEqual(b.state.activeEffects, []);
+  assert.deepEqual(deferredLabels(progress.deferred), ['Игрок · +5 LCK (3 хода)']);
+});

@@ -6,11 +6,12 @@ import type {
   OpponentStatEdit,
   PlayerEntityInit,
   PlayerStatEdit,
+  PrimaryStat,
 } from './entity.ts';
 import { cancelAction, grantImpact, impactKinds, impactTarget, type Impact } from './impacts.ts';
-import { takeDamage, editStats, initialStats } from './battle-stats.ts';
+import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
 import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
-import type { EffectDefinition, EffectFrame, EffectState } from './over-time.ts';
+import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
 import { repeatsWithWager, resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
@@ -301,12 +302,38 @@ export class CombatSystem {
   }
 
   castAbility(ability: CombatAbility, multiplier: 1 | 2 | 3 = 1) {
+    return this.castAbilities([{ ability, count: 1 }], multiplier);
+  }
+
+  // Repeated casts are separate applications, not a larger reel combo.
+  castAbilities(entries: readonly { ability: CombatAbility; count: number }[], multiplier = 1) {
     if (!this.turn.canStart) return null;
-    if ('effects' in ability) return this.applyEffectSet(ability.effects(this.state, multiplier), multiplier);
-    this.currentState = ability.mechanic === 'stun'
-      ? enqueueStun(this.state, stunPeriod(ability, multiplier))
-      : addImpact(this.state, grantFor(ability, multiplier));
-    return [];
+    let state = this.state;
+    const events: EffectEvent[] = [];
+    for (const { ability, count } of entries) {
+      if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('Invalid application count');
+      for (let i = 0; i < count; i++) {
+        if ('effects' in ability) {
+          const frame = applyEffects(state, ability.effects(state, multiplier), multiplier);
+          events.push(...frame.events);
+          state = frame.state;
+        } else {
+          state = ability.mechanic === 'stun'
+            ? enqueueStun(state, stunPeriod(ability, multiplier))
+            : addImpact(state, grantFor(ability, multiplier));
+        }
+      }
+    }
+    this.updateParticipants(state);
+    return events;
+  }
+
+  allocate(stat: PrimaryStat): boolean {
+    if (!this.turn.canEditStats) return false;
+    const next = upgradePlayer(this.state, stat);
+    if (!next) return false;
+    this.currentState = next;
+    return true;
   }
 
   startSpin(symbols: SpinSymbols): boolean {

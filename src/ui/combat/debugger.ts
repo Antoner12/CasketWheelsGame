@@ -229,7 +229,8 @@ function createBattleControls(actions: DebuggerActions) {
   return {
     element,
     healPlayer, healOpponent,
-    setBusy(busy: boolean) {
+    setBusy(busy: boolean, pendingLevel: boolean) {
+      element.inert = pendingLevel;
       healPlayer.disabled = busy;
       healOpponent.disabled = busy;
     },
@@ -428,7 +429,7 @@ export function mountCombatDebugger(
       stunForces.render(distribution.mode === 'stun', canSpin);
       currentPlayer = state.player;
       grants.forEach(button => { button.disabled = busy; });
-      controls.setBusy(busy);
+      controls.setBusy(busy, state.player.availableStatPoints > 0);
     },
     toggle() {
       if (element.isConnected) element.remove();
