@@ -82,7 +82,8 @@ export function createSpecialEditor(actions: AbilityActions) {
   const recipient = form.querySelector<HTMLSelectElement>('[name="recipient"]')!;
   const count = form.querySelector('input')!;
   count.max = String(Number.MAX_SAFE_INTEGER);
-  const specials = actions.abilities.filter(card => card.Type === 'Special');
+  const specials = actions.abilities.filter(card =>
+    card.Type === 'Special' && card.Mechanic !== 'SelfCleanse' && card.Mechanic !== 'Cleanse');
   for (const card of specials) effect.add(new Option(card.Icon + ' ' + card.Name, card.ID));
   function refresh() {
     const stun = specials[effect.selectedIndex]?.Mechanic === 'stun';

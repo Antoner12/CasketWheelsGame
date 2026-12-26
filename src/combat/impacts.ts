@@ -1,18 +1,20 @@
 import type { CombatRole } from './entity.ts';
 
-export const impactKinds = ['Cancel', 'Reflection'] as const;
+export const impactKinds = ['Cancel', 'Reflection', 'Echo', 'IgnoreDef', 'Piercing'] as const;
 export type Impact = typeof impactKinds[number];
+export const cleanseKinds = ['SelfCleanse', 'Cleanse'] as const;
+export type Cleanse = typeof cleanseKinds[number];
 export type ImpactStacks = Readonly<Record<CombatRole, Readonly<Record<Impact, number>>>>;
 
-const empty = Object.freeze({ Cancel: 0, Reflection: 0 });
+const empty = Object.freeze({ Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 });
 export const emptyImpacts: ImpactStacks = Object.freeze({ player: empty, opponent: empty });
 
 export function opposite(role: CombatRole): CombatRole {
   return role === 'player' ? 'opponent' : 'player';
 }
 
-export function impactTarget(kind: Impact, caster: CombatRole) {
-  return kind === 'Cancel' ? opposite(caster) : caster;
+export function impactTarget(kind: Impact | Cleanse, caster: CombatRole) {
+  return kind === 'Cancel' || kind === 'Cleanse' ? opposite(caster) : caster;
 }
 
 function setCount(stacks: ImpactStacks, role: CombatRole, kind: Impact, value: number): ImpactStacks {
@@ -24,9 +26,9 @@ export function grantImpact(stacks: ImpactStacks, role: CombatRole, kind: Impact
   return setCount(stacks, role, kind, Math.min(Number.MAX_SAFE_INTEGER, stacks[role][kind] + amount));
 }
 
-export function cancelAction(stacks: ImpactStacks, role: CombatRole) {
-  const count = stacks[role].Cancel;
-  return count ? setCount(stacks, role, 'Cancel', count - 1) : stacks;
+export function spendImpact(stacks: ImpactStacks, role: CombatRole, kind: Impact) {
+  const count = stacks[role][kind];
+  return count ? setCount(stacks, role, kind, count - 1) : stacks;
 }
 
 export function redirectDamage(impacts: ImpactStacks, original: CombatRole) {

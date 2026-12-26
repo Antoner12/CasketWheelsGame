@@ -3,7 +3,7 @@ import type { Attribute, BattleStats, EffectTarget } from './battle-stats.ts';
 import type { CombatRole } from './entity.ts';
 
 import { createsCycle, parseValue, readValue, supportsValue, type EffectValue, type ParameterValue } from './effect-value.ts';
-import { expireShield, grantShield, resizeShield, spendShield } from './shield.ts';
+import { advanceDetachedShields, detachShield, expireShield, grantShield, resizeShield, spendShield } from './shield.ts';
 
 export const restackingModes = ['Duration', 'Duration+Magnitude'] as const;
 export type RelativeTarget = 'self' | 'opponent' | 'both';
@@ -29,6 +29,7 @@ export interface EffectDefinition {
   readonly infinite?: boolean;
   readonly restore?: boolean;
   readonly ignoreDef?: boolean;
+  readonly ignoreShld?: boolean;
 }
 
 export interface ActiveEffect extends Omit<Required<EffectDefinition>, 'infinite' | 'value' | 'caster'> {
@@ -73,8 +74,10 @@ export function normalizeEffect(input: EffectDefinition) {
       !attributesFor(input.target).includes(input.attribute)) {
     throw new RangeError('Invalid effect definition');
   }
-  const ignoreDef = input.attribute === 'currentHp' && (typeof value !== 'number' || value < 0) && !!input.ignoreDef;
-  return Object.freeze({ ...input, value, infinite: !!input.infinite, restore: !!input.restore, ignoreDef });
+  const damage = input.attribute === 'currentHp' && (typeof value !== 'number' || value < 0);
+  const ignoreDef = damage && !!input.ignoreDef;
+  const ignoreShld = damage && !!input.ignoreShld;
+  return Object.freeze({ ...input, value, infinite: !!input.infinite, restore: !!input.restore, ignoreDef, ignoreShld });
 }
 
 const limit = Number.MAX_SAFE_INTEGER;
@@ -91,8 +94,11 @@ function replace<S extends EffectState>(state: S, active: ActiveEffect[]): S {
   return Object.freeze({ ...state, activeEffects: Object.freeze(active) });
 }
 
-function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: EffectEvent['kind'], infiniteGrant = false) {
-  const { target, attribute, restore, accumulated, contribution, ignoreDef, frequency } = effect;
+function run<S extends EffectState>(
+  state: S, effect: ActiveEffect, kind: EffectEvent['kind'],
+  { infiniteGrant, cleansing }: { infiniteGrant?: boolean; cleansing?: boolean } = {},
+) {
+  const { target, attribute, restore, accumulated, contribution, ignoreDef, ignoreShld, frequency } = effect;
   const ending = kind === 'expire' || kind === 'remove';
   const instant = frequency === 'once' && !restore;
   const initial = state;
@@ -114,7 +120,7 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
     const raw = magnitude(effect);
     const intercept = attribute === 'currentHp' && raw < 0 && kind !== 'decay' && state.impacts[target].Reflection > 0;
     const desired = attribute === 'currentHp' && raw < 0 && !intercept
-      ? -damageAfterDefense(-raw, previous, ignoreDef) : raw;
+      ? -damageAfterDefense(-raw, previous, ignoreDef, ignoreShld) : raw;
     // A reflected grant carries only new raw damage, never a reversible modifier.
     delta = intercept ? (kind === 'apply' ? raw : raw - magnitude(state.activeEffects.find(e => same(e, effect.id, target))!))
       : desired - contribution;
@@ -128,7 +134,9 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
   if (attribute === 'shld') {
     let next = previous;
     const dynamic = effect.reference?.Mode === 'dynamic';
-    if (restore && (effect.value > 0 || dynamic) && (ending || kind === 'decay')) {
+    if (cleansing) {
+      next = detachShield(previous, effect.id, effect.unit, effect.infiniteStacks ? undefined : effect.stacks);
+    } else if (restore && (effect.value > 0 || dynamic) && (ending || kind === 'decay')) {
       next = expireShield(previous, effect.id, ending);
     } else if (dynamic && restore && frequency === 'once' && effect.value === 0) {
       // Keep zero-capacity layers so a later rise from zero can resize them.
@@ -156,7 +164,7 @@ function run<S extends EffectState>(state: S, effect: ActiveEffect, kind: Effect
         contribution: nominal ? magnitude(effect) : contribution + change };
     }
   } else if (delta) {
-    const result = changeAttribute(state, target, attribute, delta, ignoreDef || frequency === 'once' && restore, reverting);
+    const result = changeAttribute(state, target, attribute, delta, ignoreDef || frequency === 'once' && restore, reverting, ignoreShld);
     state = result.state;
     change = result.change;
     recipient = result.recipient ?? target;
@@ -205,7 +213,7 @@ export function applyEffects<S extends EffectState>(state: S, inputs: readonly E
           change: 0, hpChange: 0, shieldChange: 0, reflections: 0 }));
         continue;
       }
-      const result = run(state, effect, current ? 'extend' : 'apply', infinite);
+      const result = run(state, effect, current ? 'extend' : 'apply', { infiniteGrant: infinite });
       events.push(result.event);
       state = result.state;
     }
@@ -218,6 +226,18 @@ export function removeEffect<S extends EffectState>(state: S, id: string, target
   if (!effect) return null;
   const result = run(state, effect, 'remove');
   return Object.freeze({ state: refreshDynamic(result.state), events: Object.freeze([result.event]) });
+}
+
+// Restore all contributions first, then refresh surviving dynamic effects once.
+export function cleanseEffects<S extends EffectState>(state: S, target: CombatRole): EffectFrame<S> {
+  const events: EffectEvent[] = [];
+  for (const effect of state.activeEffects) {
+    if (effect.target !== target) continue;
+    const result = run(state, effect, 'remove', { cleansing: true });
+    events.push(result.event);
+    state = result.state;
+  }
+  return { state: refreshDynamic(state), events };
 }
 
 type Clock = { unit: 'attack'; attacker: CombatRole } | { unit: 'turn'; atStart: readonly ActiveEffect[] };
@@ -245,8 +265,13 @@ export function advanceEffects<S extends EffectState>(state: S, clock: Clock) {
     if (effect.stacks === 1) step(effect, 'expire');
     else step({ ...effect, stacks: effect.stacks - 1 }, 'decay');
   }
+  for (const role of ['player', 'opponent'] as const) {
+    if (clock.unit === 'attack' && role !== clock.attacker) continue;
+    const next = advanceDetachedShields(state[role], clock.unit);
+    if (next !== state[role]) state = Object.freeze({ ...state, [role]: next });
+  }
   const refreshed = refreshDynamic(state);
-  if (frames.length && refreshed !== state) {
+  if (frames.length && refreshed !== frames.at(-1)!.state) {
     frames[frames.length - 1] = Object.freeze({ ...frames[frames.length - 1], state: refreshed });
   }
   return { state: refreshed, frames: Object.freeze(frames) };
@@ -280,7 +305,7 @@ export function refreshDynamic<S extends EffectState>(snapshot: S): S {
         state = Object.freeze({ ...state, [target]: updated });
       } else {
         const adjusted = (n: number) => attribute === 'currentHp' && n < 0
-          ? -damageAfterDefense(-n, snapshot[target], effect.ignoreDef) : n;
+          ? -damageAfterDefense(-n, snapshot[target], effect.ignoreDef, effect.ignoreShld) : n;
         const desired = adjusted(amount);
         const shift = desired - adjusted(magnitude(effect));
         // A capped heal or a reflected hit may have contributed less than

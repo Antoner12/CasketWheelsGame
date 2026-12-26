@@ -37,7 +37,7 @@ export function resolveAbility(library: Library, id: string | null, caster?: Com
       ...(typeof e.Value !== 'number' && e.Value.Source === 'caster' && { caster }),
       attribute: parameters[e.Parameter], value: e.Value, frequency: e.Frequency,
       stacks: e.Stacks, unit: e.Duration_Unit, comboStacking: e.Combo_Stacking, restacking: e.Restacking,
-      infinite: e.Infinite, restore: e.Restore, ignoreDef: e.Ignore_DEF,
+      infinite: e.Infinite, restore: e.Restore, ignoreDef: e.Ignore_DEF, ignoreShld: e.Ignore_SHLD,
     })),
   };
 }

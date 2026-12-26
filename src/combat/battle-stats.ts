@@ -49,8 +49,9 @@ export function initialStats(player: PlayerEntity, opponent: OpponentEntity): Ba
   });
 }
 
-export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false) {
-  return target.shld > 0 || ignoreDef ? damage : Math.max(1, damage - target.def);
+export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false, ignoreShld = false) {
+  if (target.shld > 0 && !ignoreShld) return damage;
+  return Math.max(1, damage - (ignoreDef ? 0 : target.def));
 }
 
 function clamp(n: number, min: number, max = Number.MAX_SAFE_INTEGER) {
@@ -109,12 +110,13 @@ export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o:
 }
 
 // Resolve one hit against the snapshot left by the preceding event.
-export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, raw: number, ignoreDef = false) {
+export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, raw: number, ignoreDef = false, ignoreShld = false) {
   const { impacts, recipient, reflections } = redirectDamage(state.impacts, role);
   const target = state[recipient];
-  const updated = target.shld > 0
+  const bypass = ignoreShld && !reflections;
+  const updated = target.shld > 0 && !bypass
     ? spendShield(target, Math.max(1, raw))
-    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef && !reflections));
+    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef && !reflections, bypass));
   return {
     state: Object.freeze({ ...state, impacts, [recipient]: updated }),
     change: updated.currentHp - target.currentHp, recipient, reflections,
@@ -122,11 +124,11 @@ export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, ra
 }
 
 export function changeAttribute<S extends BattleStats>(
-  state: S, role: CombatRole, attribute: Exclude<Attribute, 'shld'>, value: number, ignoreDef: boolean, reverting = false,
+  state: S, role: CombatRole, attribute: Exclude<Attribute, 'shld'>, value: number, ignoreDef: boolean, reverting = false, ignoreShld = false,
 ): { state: S; change: number; contribution?: number; recipient?: CombatRole; reflections?: number } {
   const entity = state[role];
   if (attribute === 'currentHp') {
-    if (value < 0 && !reverting) return takeDamage(state, role, -value, ignoreDef);
+    if (value < 0 && !reverting) return takeDamage(state, role, -value, ignoreDef, ignoreShld);
     const updated = withHp(entity, entity.currentHp + value);
     return {
       state: Object.freeze({ ...state, [role]: updated }),

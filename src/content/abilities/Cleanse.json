@@ -1,0 +1,8 @@
+{
+  "ID": "Cleanse",
+  "Name": "Очищение",
+  "Type": "Special",
+  "Mechanic": "Cleanse",
+  "Combo": false,
+  "Icon": "🧼"
+}

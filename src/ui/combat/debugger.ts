@@ -12,6 +12,7 @@ import type { EffectActions } from './effect-editor';
 import type { SymbolFaces } from './reels';
 import './debugger.css';
 
+import { wagerDescription } from './turn-controls';
 import { createAbilityPicker, createSpecialEditor, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
@@ -362,6 +363,7 @@ export function mountCombatDebugger(
       button.textContent = active ? 'Вкл' : 'Выкл';
       button.setAttribute('aria-pressed', String(active));
       button.title = active ? 'Отключить без возврата BLD' : 'Включить без списания BLD';
+      if (key === 'wager') button.title += '. ' + wagerDescription;
       button.disabled = !turn.canStart;
     };
   });

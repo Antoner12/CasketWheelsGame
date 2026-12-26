@@ -62,25 +62,26 @@ test('all three bonuses apply before deriving player stats', () => {
   assert.deepEqual([p.str, p.def, p.lck, p.atk, p.maxHp], [5, 5, -1, 5, 25]);
 });
 
-for (const [mods, combo, repeats] of [
-  [[], 3, 1], [['wager'], 3, 2], [['frenzy'], 5, 1], [['wager', 'frenzy'], 5, 2],
+for (const [mods, combo] of [
+  [[], 3], [['wager'], 6], [['frenzy'], 5], [['wager', 'frenzy'], 10],
 ]) {
-  test('triple symbols with ' + (mods.join(' + ') || 'no modifiers') + ' distinguish combo from repetitions', () => {
+  test('triple symbols with ' + (mods.join(' + ') || 'no modifiers') + ' apply one group with the calculated M', () => {
     function run(action, enemy = 'Dummy') {
       const battle = createUnshieldedElder(enemy);
       battle.updatePlayer({ bld: 50 });
       const result = play(battle, action, mods);
-      if (action !== 'CASKET') assert.equal(result.applications.length, repeats);
+      assert.equal(result.effects[0].multiplier, combo);
+      if (action !== 'CASKET') assert.equal(result.applications.length, 1);
       return battle;
     }
 
     const stun = run('CASKET');
-    assert.equal(stun.state.stunSpinsRemaining, combo * repeats);
+    assert.equal(stun.state.stunSpinsRemaining, combo);
     play(stun, 'XP');
-    assert.equal(stun.state.stunSpinsRemaining, combo * repeats - 1);
+    assert.equal(stun.state.stunSpinsRemaining, combo - 1);
 
     const miasma = run('ENEMY_ABILITY');
-    const duration = combo * repeats;
+    const duration = combo;
     assert.equal(miasma.state.player.currentHp, 500 - 2 * duration);
     assert.equal(miasma.state.activeEffects[0].stacks, duration - 1);
     for (let i = 1; i < duration; i++) play(miasma, miasma.slotMode === 'stun' ? 'XP' : 'CASKET');
@@ -97,8 +98,8 @@ for (const [mods, combo, repeats] of [
     assert.deepEqual(bark.state.activeEffects, []);
 
     const zombies = run('ENV');
-    assert.equal(zombies.state.player.currentHp, 500 - 2 * repeats);
-    assert.equal(zombies.state.opponent.currentHp, 10 - 2 * repeats);
+    assert.equal(zombies.state.player.currentHp, 500 - 2);
+    assert.equal(zombies.state.opponent.currentHp, 10 - 2);
     assert.deepEqual(zombies.state.activeEffects, []);
   });
 }

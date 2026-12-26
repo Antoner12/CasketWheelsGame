@@ -33,6 +33,7 @@ function effectRow(effect: ActiveEffect, state: CombatState, actions: EffectActi
   ];
   if (effect.reference) lines.push(valueText(effect.reference));
   if (effect.ignoreDef) lines.push('Ignore DEF');
+  if (effect.ignoreShld) lines.push('Ignore SHLD');
   details.textContent = lines.join(' · ');
   const remove = createButton({ label: 'Снять', onPress: () => actions.removeEffect(effect.id, effect.target) });
   remove.disabled = !enabled;
@@ -99,6 +100,7 @@ export function createEffectEditor(actions: EffectActions) {
           <label class="effect-editor__check"><input type="checkbox" name="infinite" />Infinite</label>
           <label class="effect-editor__check"><input type="checkbox" name="restore" />Restore</label>
           <label class="effect-editor__check"><input type="checkbox" name="ignoreDef" />Ignore DEF</label>
+          <label class="effect-editor__check"><input type="checkbox" name="ignoreShld" />Ignore SHLD</label>
           <label class="effect-editor__check"><input type="checkbox" name="comboStacking" />Combo_Stacking</label>
           <div class="effect-buttons">
             <button type="submit" class="menu-button menu-button--primary">Применить</button>
@@ -154,6 +156,7 @@ export function createEffectEditor(actions: EffectActions) {
   const infinite = input('infinite');
   const restore = input('restore');
   const ignoreDef = input('ignoreDef');
+  const ignoreShld = input('ignoreShld');
   const list = element.querySelector('ul')!;
   const empty = element.querySelector('p')!;
 
@@ -173,8 +176,10 @@ export function createEffectEditor(actions: EffectActions) {
     parameter.replaceChildren(...allowed.map(key => new Option(key, key)));
     parameter.value = allowed.includes(previous) ? previous : 'DEF';
     previewValue();
-    ignoreDef.disabled = attribute.value !== 'currentHp' || (!fromStat && !(value.valueAsNumber < 0));
-    if (ignoreDef.disabled) ignoreDef.checked = false;
+    for (const flag of [ignoreDef, ignoreShld]) {
+      flag.disabled = attribute.value !== 'currentHp' || (!fromStat && !(value.valueAsNumber < 0));
+      if (flag.disabled) flag.checked = false;
+    }
   }
 
   for (const control of [caster, target]) control.addEventListener('change', () => {
@@ -205,7 +210,8 @@ export function createEffectEditor(actions: EffectActions) {
       } });
       remove.setAttribute('aria-label', 'Удалить ' + effect.name);
       const source = effect.caster ? ' (' + snapshot[effect.caster].name + ')' : '';
-      row.append(`${index + 1}. ${effect.name} · ${target} · ${attributes[effect.attribute].label} ${valueText(effect.value)}${source} · ×${effect.stacks}`, remove);
+      const flags = [effect.ignoreDef && 'Ignore DEF', effect.ignoreShld && 'Ignore SHLD'].filter(Boolean);
+      row.append(`${index + 1}. ${effect.name} · ${target} · ${attributes[effect.attribute].label} ${valueText(effect.value)}${source} · ×${effect.stacks}` + flags.map(flag => ' · ' + flag).join(''), remove);
       return row;
     }));
   }
@@ -219,7 +225,7 @@ export function createEffectEditor(actions: EffectActions) {
       stacks: stacks.valueAsNumber, unit: unit.value as EffectDefinition['unit'],
       infinite: infinite.checked,
       restore: restore.checked,
-      ignoreDef: ignoreDef.checked,
+      ignoreDef: ignoreDef.checked, ignoreShld: ignoreShld.checked,
     });
   }
 

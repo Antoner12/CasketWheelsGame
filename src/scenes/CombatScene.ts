@@ -90,7 +90,8 @@ export class CombatScene extends Phaser.Scene {
           if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
           const events = this.combat.castAbility(ability, multiplier);
           this.renderCombat();
-          if (events?.length) this.view.showEdits(events);
+          if (events && 'mechanic' in ability) this.view.showEdits(events, ability.icon + ' ' + ability.name);
+          else if (events?.length) this.view.showEdits(events);
         },
         toggleDebugModifier: (modifier) => {
           if (this.combat.toggleDebugModifier(modifier)) this.renderCombat();

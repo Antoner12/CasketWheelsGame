@@ -122,7 +122,7 @@ test('finishes all Frenzy groups before deciding the outcome, including a double
   assert.equal(battle.activate('wager'), false);
 });
 
-test('only accepted groups create special effects, with Wager separate from combo strength', () => {
+test('only accepted groups create special effects once each, with doubled M under Wager', () => {
   const calls = [];
   const source = { name: 'Ability', icon: '*' };
   const battle = new CombatSystem(
@@ -145,8 +145,8 @@ test('only accepted groups create special effects, with Wager separate from comb
   assert.deepEqual(calls, []);
   stop(battle);
   battle.acceptSpin();
-  assert.deepEqual(calls, [['ability', 10, 3], ['ability', 9, 3], ['env', 8, 1], ['env', 8, 1]]);
-  assert.deepEqual(battle.history[0].applications.map(({ group }) => group), [0, 0, 1, 1]);
+  assert.deepEqual(calls, [['ability', 10, 6], ['env', 9, 2]]);
+  assert.deepEqual(battle.history[0].applications.map(({ group }) => group), [0, 1]);
   assert.equal(battle.history.length, 1);
 });
 

@@ -1,3 +1,4 @@
+import { cleanseKinds, impactKinds } from '../combat/impacts.ts';
 import type { Attribute } from '../combat/battle-stats.ts';
 import { parseValue, supportsValue } from '../combat/effect-value.ts';
 import { resolveTarget, restackingModes } from '../combat/over-time.ts';
@@ -60,15 +61,18 @@ function effect(input: unknown) {
   const Infinite = flag(e, 'Infinite');
   const Restore = flag(e, 'Restore');
   const Ignore_DEF = flag(e, 'Ignore_DEF');
+  const Ignore_SHLD = 'Ignore_SHLD' in e ? flag(e, 'Ignore_SHLD') : false;
+  if (Ignore_SHLD && (Parameter !== 'HP' || (typeof Value === 'number' && Value >= 0))) throw Error('Ignore_SHLD');
   if (Ignore_DEF && (Parameter !== 'HP' || (typeof Value === 'number' && Value >= 0))) throw Error('Ignore_DEF');
-  return { Name: text(e, 'Name'), Target, Parameter, Value, Frequency, Stacks, Duration_Unit, Combo_Stacking: flag(e, 'Combo_Stacking'), Restacking, Infinite, Restore, Ignore_DEF };
+  return { Name: text(e, 'Name'), Target, Parameter, Value, Frequency, Stacks, Duration_Unit, Combo_Stacking: flag(e, 'Combo_Stacking'), Restacking, Infinite, Restore, Ignore_DEF, Ignore_SHLD };
 }
 
 function ability(data: Row) {
   const Icon = text(data, 'Icon');
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
-    const Mechanic = choice(data, 'Mechanic', ['stun', 'Cancel', 'Reflection']);
+    const Mechanic = choice(data, 'Mechanic', ['stun', ...impactKinds, ...cleanseKinds]);
+    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse') && flag(data, 'Combo')) throw Error('Combo');
     if (Mechanic !== 'stun') return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
     return {
       Icon, Type, Combo: flag(data, 'Combo'), Mechanic,

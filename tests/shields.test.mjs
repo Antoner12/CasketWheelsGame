@@ -144,7 +144,7 @@ test('a set executes in order and checks outcome once, without consuming turns',
   assert.equal(b.history.length, 0);
 });
 
-test('LifeStrike repeats both effects under Wager, fixed stacks despite Frenzy, one clock', () => {
+test('LifeStrike hits the shield once and heals for two turns even under Wager + Frenzy', () => {
   const b = createUnshieldedElder('StrDummy');
   b.updateOpponent({ currentHp: 460 });
   b.updatePlayer({ bld: 50 });
@@ -153,15 +153,14 @@ test('LifeStrike repeats both effects under Wager, fixed stacks despite Frenzy, 
   b.activate('frenzy');
   const spin = play(b, 'ENEMY_ABILITY');
   assert.deepEqual(spin.applications.map(f => f.events.map(e => e.effect.name)),
-    Array(2).fill(['Живительный удар', 'Живительная сила']));
-  assert.equal(b.state.player.currentHp, 497);
+    [['Живительный удар', 'Живительная сила']]);
+  assert.equal(b.state.player.currentHp, 500);
+  assert.equal(b.state.player.shld, 0);
   assert.equal(b.state.opponent.currentHp, 463);
-  assert.equal(b.state.activeEffects[0].stacks, 3);
+  assert.equal(b.state.activeEffects[0].stacks, 1);
   assert.equal(b.history.length, 1);
   play(b, 'CASKET');
-  play(b, 'XP');
-  play(b, 'XP');
-  assert.equal(b.state.opponent.currentHp, 472);
+  assert.equal(b.state.opponent.currentHp, 466);
   assert.deepEqual(b.state.activeEffects, []);
 });
 

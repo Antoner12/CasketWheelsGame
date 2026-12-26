@@ -1,0 +1,8 @@
+{
+  "ID": "Piercing",
+  "Name": "Проникновение",
+  "Type": "Special",
+  "Mechanic": "Piercing",
+  "Combo": true,
+  "Icon": "🔪"
+}

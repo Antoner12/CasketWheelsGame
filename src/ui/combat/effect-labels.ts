@@ -41,6 +41,11 @@ export function statusText(effect: ActiveEffect) {
 export const impactLabels = {
   Cancel: { icon: '✖', name: 'Отмена' },
   Reflection: { icon: '🪞', name: 'Отражение' },
+  Echo: { icon: '📣', name: 'Эхо' },
+  IgnoreDef: { icon: '⛏️', name: 'Пробитие' },
+  Piercing: { icon: '🔪', name: 'Проникновение' },
+  Cleanse: { icon: '🧼', name: 'Очищение' },
+  SelfCleanse: { icon: '🧼', name: 'Самоочищение' },
 };
 
 export function effectIcon(effect: ActiveEffect) {

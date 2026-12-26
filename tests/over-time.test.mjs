@@ -176,13 +176,13 @@ test('cemetery hits both through armor once per group without any debuffs', () =
   assert.deepEqual(active(b), []);
 });
 
-test('Wager gives two independent direct hits and one history entry', () => {
+test('Wager leaves non-combo cemetery damage unchanged', () => {
   const b = createTestBattle();
   b.updatePlayer({ bld: 10 });
   b.activate('wager');
   const result = play(b);
   assert.deepEqual(result.applications.map(({ state }) => [state.player.currentHp, state.opponent.currentHp]),
-    [[8, 8], [6, 6]]);
+    [[8, 8]]);
   assert.deepEqual(active(b), []);
   assert.equal(b.history.length, 1);
   assert.equal(b.escapePenalty.hpLoss, 3);
@@ -294,7 +294,7 @@ test('each cemetery execution records actual damage for both targets before the 
   b.activate('wager');
   const result = play(b);
   assert.deepEqual(result.applications.map(({ events }) =>
-    events.filter((e) => e.effect.attribute === 'currentHp').map((e) => e.hpChange)), [[-1, -2], [0, -1]]);
+    events.filter((e) => e.effect.attribute === 'currentHp').map((e) => e.hpChange)), [[-1, -2]]);
   assert.equal(result.status, 'defeat');
   assert.deepEqual(active(b), []);
   assert.deepEqual([b.state.player.def, b.state.opponent.def], [15, 30]);

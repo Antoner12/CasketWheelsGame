@@ -11,8 +11,10 @@ export interface TurnActions {
   escape: () => void;
 }
 
+export const wagerDescription = 'Удваивает параметр M спина. Всё, что не имеет комбостакинга, не подвержено эффекту Вагера';
+
 const modifiers = {
-  wager: { name: 'Ставка', icon: '×2', description: 'Дважды вызвать событие и способность врага. Удвоить остальные множители' },
+  wager: { name: 'Ставка', icon: '×2', description: wagerDescription },
   frenzy: { name: 'Ярость', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 

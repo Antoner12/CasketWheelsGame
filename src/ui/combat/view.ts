@@ -44,6 +44,7 @@ function logText(effect: SpinEffect, compact: boolean): string {
   const { action, multiplier, xpGain, bldGain, cancelled, impact, reflections } = effect;
   const face = symbolFaces[action];
   if (cancelled) return `${face.code} ×${multiplier} · Отменено`;
+  if (effect.cleanse) return '🧼 ' + impactLabels[effect.cleanse.kind].name;
   if (impact) return `${impactLabels[impact.kind].name} ×${impact.stacks}`;
   if (reflections) return `${face.code} ×${multiplier} · 🪞 ×${reflections}`;
   if (compact) {
@@ -132,7 +133,11 @@ export function mountCombatView(
       const part = document.createElement('span');
       const special = result.applications.find((frame) => frame.group === index);
       part.textContent = special ? `${special.icon} ${special.name}` : logText(effect, result.effects.length > 1);
-      part.title = special?.name ?? logText(effect, false);
+      const prefix = effect.echoed ? '📣 Эхо · ' : '';
+      const bypass = [effect.ignoredDef && 'IgnoreDef', effect.pierced && 'Piercing'] as const;
+      const tags = bypass.flatMap(kind => kind ? [impactLabels[kind]] : []);
+      part.textContent = prefix + part.textContent + tags.map(tag => ' ' + tag.icon).join('');
+      part.title = prefix + (special?.name ?? logText(effect, false)) + tags.map(tag => ' · ' + tag.name).join('');
       if (index) entry.append(' · ');
       entry.append(part);
       return part;
@@ -145,6 +150,15 @@ export function mountCombatView(
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
     if (effect.cancelled) return showNotice(arena, 'Отменено', 'tick', signal);
+    if (effect.cleanse) {
+      const { icon, name } = impactLabels[effect.cleanse.kind];
+      await Promise.all([
+        showNotice(arena, icon + ' ' + name, 'ability', signal),
+        showChanges(player, opponent, effect.cleanse.events, signal),
+        effect.cleanse.target === 'opponent' && recoverFromStun(opponent, signal),
+      ]);
+      return;
+    }
     if (effect.impact) {
       const { icon, name } = impactLabels[effect.impact.kind];
       return showNotice(arena, `${icon} ${name} ×${effect.impact.stacks}`, 'ability', signal);
@@ -154,7 +168,9 @@ export function mountCombatView(
       return;
     }
     await Promise.all([
-      effect.reflections && showNotice(arena, '🪞 Отражено', 'tick', signal),
+      effect.reflections ? showNotice(arena, '🪞 Отражено', 'tick', signal)
+        : (effect.ignoredDef || effect.pierced) && showNotice(arena,
+          [effect.ignoredDef && '⛏️ Пробитие', effect.pierced && '🔪 Проникновение'].filter(Boolean).join(' · '), 'tick', signal),
       showHpEffect(player, opponent, effect, signal),
       showReward(player, effect, signal),
     ]);
@@ -180,12 +196,17 @@ export function mountCombatView(
     showConflicts(events: readonly EffectEvent[]) {
       if (events.some(e => e.kind === 'cycle')) void showNotice(arena, cycleMessage, 'cycle', new AbortController().signal);
     },
-    showEdits(events: readonly EffectEvent[]) {
+    showEdits(events: readonly EffectEvent[], specialName?: string) {
       debugFeedback = new AbortController();
       if (events.some(e => e.kind === 'cycle')) void showNotice(arena, cycleMessage, 'cycle', debugFeedback.signal);
+      if (specialName) {
+        void showNotice(arena, specialName, 'ability', debugFeedback.signal);
+        editLog.textContent = specialName;
+        emptyLog.hidden = true;
+      }
       const first = events[0];
       if (first) {
-        const verb = first.kind === 'remove' ? 'Снято' : 'СМП';
+        const verb = specialName ?? (first.kind === 'remove' ? 'Снято' : 'СМП');
         editLog.textContent = verb + ' · ' + events.map(e =>
           [e.effect.name, describeApplication([e])].filter(Boolean).join(' · ')).join(' / ');
         emptyLog.hidden = true;
@@ -255,12 +276,14 @@ export function mountCombatView(
       const positions: number[] = [];
       let start = 0;
       for (const [index, effect] of result.effects.entries()) {
-        positions.push(start);
-        start += effect.reelCount;
+        positions.push(effect.echoed ? positions[index - 1] : start);
+        if (!effect.echoed) start += effect.reelCount;
         if (result.applications.some((frame) => frame.group === index)) continue;
-        onEffect(effect.state);
         reels.highlight(positions[index], effect.reelCount);
         parts[index].classList.add('combat-log__active');
+        if (effect.echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
+        if (signal.aborted) return;
+        onEffect(effect.state);
         await showEffect(effect, signal);
         if (signal.aborted) return;
         await playFrames(effect.afterAttack);
@@ -269,11 +292,13 @@ export function mountCombatView(
       }
       for (const frame of result.applications) {
         const { group, events, icon, message } = frame;
-        onEffect(frame.state);
         reels.highlight(positions[group], result.effects[group].reelCount);
+        parts[group].classList.add('combat-log__active');
+        if (result.effects[group].echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
+        if (signal.aborted) return;
+        onEffect(frame.state);
         const description = describeApplication(events);
         if (description) parts[group].append(` · ${description}`);
-        parts[group].classList.add('combat-log__active');
         const conflict = events.some(e => e.kind === 'cycle');
         const style = conflict ? 'cycle' : result.effects[group].action === 'ENV' ? 'environment' : 'ability';
         await Promise.all([

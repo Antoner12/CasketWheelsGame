@@ -12,6 +12,8 @@ export interface ShieldChunk {
   readonly expiresIn?: number;
   readonly layerSize?: number;
   readonly temporary: boolean;
+  /** A cleansed source no longer ticks, but its grants keep their original clock. */
+  readonly detachedUnit?: 'turn' | 'attack';
 }
 
 export const emptyShield = { shld: 0, shieldChunks: Object.freeze([]) as readonly ShieldChunk[], shieldSerial: 0 };
@@ -63,11 +65,38 @@ export function expireShield<T extends CombatEntity>(entity: T, effectId: string
       continue;
     }
     if (all) continue;
-    if (chunk.expiresIn === undefined) chunks.push(chunk);
-    else if (chunk.expiresIn > 1) chunks.push(Object.freeze({ ...chunk, expiresIn: chunk.expiresIn - 1 }));
-    else if (chunk.remaining > chunk.layerSize!) {
-      chunks.push(Object.freeze({ ...chunk, remaining: chunk.remaining - chunk.layerSize! }));
-    }
+    const next = ageChunk(chunk);
+    if (next) chunks.push(next);
+  }
+  return update(entity, chunks);
+}
+
+function ageChunk(chunk: ShieldChunk) {
+  if (chunk.expiresIn === undefined) return chunk;
+  if (chunk.expiresIn > 1) return Object.freeze({ ...chunk, expiresIn: chunk.expiresIn - 1 });
+  if (chunk.layerSize && chunk.remaining > chunk.layerSize) {
+    return Object.freeze({ ...chunk, remaining: chunk.remaining - chunk.layerSize });
+  }
+}
+
+// Detaching also prevents a later cast with the same ID from resizing these grants.
+export function detachShield<T extends CombatEntity>(
+  entity: T, id: string, unit: 'attack' | 'turn', lifetime: number | undefined,
+): T {
+  const chunks = entity.shieldChunks.map(chunk => {
+    if (!chunk.temporary || chunk.effectId !== id) return chunk;
+    const expiresIn = chunk.layerSize === undefined ? lifetime : chunk.expiresIn;
+    return Object.freeze({ ...chunk, effectId: undefined, expiresIn, detachedUnit: unit });
+  });
+  return update(entity, chunks);
+}
+
+export function advanceDetachedShields<T extends CombatEntity>(entity: T, unit: 'attack' | 'turn'): T {
+  if (!entity.shieldChunks.some(c => c.detachedUnit === unit && c.expiresIn !== undefined)) return entity;
+  const chunks: ShieldChunk[] = [];
+  for (const chunk of entity.shieldChunks) {
+    const next = chunk.detachedUnit === unit ? ageChunk(chunk) : chunk;
+    if (next) chunks.push(next);
   }
   return update(entity, chunks);
 }
