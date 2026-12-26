@@ -8,7 +8,7 @@ import type {
   PlayerStatEdit,
   PrimaryStat,
 } from './entity.ts';
-import { cancelAction, grantImpact, impactKinds, impactTarget, type Impact } from './impacts.ts';
+import { emptyImpacts, cancelAction, grantImpact, impactKinds, impactTarget, type Impact } from './impacts.ts';
 import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
 import { advanceEffects, applyEffects, clearEffects, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
@@ -31,6 +31,7 @@ export interface CombatState extends EffectState {
   readonly stunQueue: readonly StunPeriod[];
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
+  readonly victoryXp?: number;
 }
 
 interface ImpactGrant {
@@ -113,6 +114,7 @@ export interface CombatPlayerInit extends PlayerEntityInit {
 }
 
 export interface CombatOpponentInit extends OpponentEntityInit {
+  readonly xpBounty?: number;
   readonly startingImpacts?: Partial<Record<Impact, number>>;
   readonly secondaryAbility?: SpecialAction | ImpactAction;
 }
@@ -180,6 +182,7 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 
 export class CombatSystem {
   private readonly initialState: CombatState;
+  private readonly xpBounty: number;
   private readonly environmentalWeight: number;
   private readonly characterAbility?: CombatPlayerInit['characterAbility'];
   private readonly casketAbility?: CombatPlayerInit['casketAbility'];
@@ -201,6 +204,8 @@ export class CombatSystem {
       throw new Error('Combat participants must have unique IDs');
     }
 
+    this.xpBounty = opponent.xpBounty ?? 0;
+    if (!Number.isSafeInteger(this.xpBounty) || this.xpBounty < 0) throw new RangeError('Invalid XP bounty');
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
     const stats = initialStats(playerEntity, opponentEntity);
@@ -435,6 +440,20 @@ export class CombatSystem {
     if (this.turnState.phase === 'completed' && this.state.status === 'ongoing') this.turnState = initialTurn;
   }
 
+  resetPlayer(template: PlayerEntityInit) {
+    if (!this.turn.canEditStats) return;
+    const state = this.state;
+    const player = createPlayer({ ...template, currentHp: undefined, spentStatPoints: 0, xp: 0, bld: 0 });
+    const { str, atk, def, lck, maxHp } = player;
+    this.currentState = Object.freeze({
+      ...state, player,
+      baseStats: Object.freeze({ ...state.baseStats, player: Object.freeze({ str, atk, def, lck, maxHp }) }),
+      bonuses: Object.freeze({ ...state.bonuses, player: Object.freeze({}) }),
+      impacts: Object.freeze({ ...state.impacts, player: emptyImpacts.player }),
+      activeEffects: Object.freeze(state.activeEffects.filter(effect => effect.target !== 'player')),
+    });
+  }
+
   updatePlayer(patch: PlayerStatEdit): void {
     if (!this.turn.canEditStats) return;
     this.updateParticipants(editStats(this.state, patch, {}));
@@ -475,7 +494,7 @@ export class CombatSystem {
     const clean = clearEffects(this.state);
     const { player, opponent } = clean;
     this.currentState = keepStats ? Object.freeze({
-      ...clean,
+      ...this.initialState,
       ...initialStats(withHp(player, player.maxHp), withHp(opponent, opponent.maxHp)),
       impacts: this.initialState.impacts,
       ...noStun,
@@ -502,7 +521,12 @@ export class CombatSystem {
 
   private checkOutcome(state: CombatState): CombatState {
     const status = state.status === 'ongoing' ? getStatus(state.player, state.opponent) : state.status;
-    return status === 'ongoing' ? state : clearEffects(Object.freeze({ ...state, status }));
+    if (status === 'ongoing' || state.status !== 'ongoing') return state;
+    const finished = clearEffects(Object.freeze({ ...state, status }));
+    if (status !== 'victory' || !this.xpBounty) return finished;
+    const { player } = finished;
+    const rewarded = withResources(player, player.xp + this.xpBounty, player.bld);
+    return Object.freeze({ ...finished, player: rewarded, victoryXp: rewarded.xp - player.xp });
   }
 
   private updateParticipants(state: CombatState): void {

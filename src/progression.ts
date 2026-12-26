@@ -27,6 +27,12 @@ export class PlayerProgress {
     return { ...template, ...player };
   }
 
+  reset() {
+    this.xp = this.spent = 0;
+    this.gains = { str: 0, def: 0, lck: 0 };
+    this.deferred.clearLevelRewards();
+  }
+
   setExperience(xp: number) {
     this.xp = xp;
   }
@@ -47,7 +53,7 @@ export class PlayerProgress {
     if (stat !== 'str') {
       const ability = resolveAbility(this.library, levelAbilities[stat], 'player')!;
       if ('state' in source && source.state.status === 'ongoing') source.castAbility(ability);
-      else this.deferred.add(ability);
+      else this.deferred.add(ability, 1, true);
     }
     return 'state' in source ? source.state.player : player;
   }

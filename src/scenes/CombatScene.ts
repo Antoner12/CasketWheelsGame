@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { createPlayer } from '../combat/entity';
 import { CombatSystem } from '../combat/combat-system';
 import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../combat/combat-system';
 import { spin } from '../combat/slots';
@@ -47,7 +48,8 @@ export class CombatScene extends Phaser.Scene {
     this.encounter = encounter;
     this.progress = encounter.progress ?? new PlayerProgress(library);
     const { participants, location, rules } = encounter;
-    this.combat = new CombatSystem(participants.player, participants.opponent, location, rules);
+    const initial = encounter.progress ? encounter.progress.prepare(createPlayer(participants.player)) : null;
+    this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules);
     this.progress.deferred.activate(this.combat);
   }
 
@@ -98,6 +100,11 @@ export class CombatScene extends Phaser.Scene {
           const restored = this.combat.restoreHealth(role);
           this.renderCombat();
           if (restored > 0) this.view.showRecovery(role, restored);
+        },
+        resetLevel: () => {
+          this.progress.reset();
+          this.combat.resetPlayer(player);
+          this.renderCombat();
         },
         editPlayer: (key, value) => {
           this.combat.updatePlayer({ [key]: value });

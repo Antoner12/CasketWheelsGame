@@ -4,9 +4,10 @@ import { PlayerProgress } from '../src/progression.ts';
 import { CombatSystem } from '../src/combat/combat-system.ts';
 import { DeferredEffects } from '../src/combat/deferred.ts';
 import { resolveAbility } from '../src/content/ability.ts';
-import { deferredLabels } from '../src/ui/deferred.ts';
+import { deferredRows } from '../src/ui/deferred.ts';
 import { createTestBattle, library, testCombatants } from './library.mjs';
 
+const deferredLabels = queue => deferredRows(queue).map(row => row.text);
 const ability = (id, role = 'player') => resolveAbility(library, id, role);
 
 function turn(b, symbol) {
@@ -166,4 +167,64 @@ test('XP from the winning Frenzy turn queues a level bonus for the next fight', 
   assert.equal(progress.allocate('lck', b).lck, 2);
   assert.deepEqual(b.state.activeEffects, []);
   assert.deepEqual(deferredLabels(progress.deferred), ['Игрок · +5 LCK (3 хода)']);
+});
+
+test('victory pays the configured bounty once, including a level threshold', () => {
+  for (const [id, bounty] of [['Dummy', 5], ['Dog1', 3], ['StrDummy', 10]]) {
+    const b = createTestBattle('Scel1', id);
+    b.updatePlayer({ xp: 10 - bounty });
+    b.updateOpponent({ currentHp: 1 });
+    if (b.state.opponent.shld) turn(b, 'ATK');
+    turn(b, 'ATK');
+    assert.equal(b.state.status, 'victory');
+    assert.equal(b.state.victoryXp, bounty);
+    assert.equal(b.state.player.availableStatPoints, 1);
+    b.updatePlayer({ def: 4 });
+    assert.equal(b.state.player.xp, 10);
+    b.restart({ keepStats: true });
+    assert.equal(b.state.victoryXp, undefined);
+    b.escape();
+    assert.equal(b.state.player.xp, 10);
+  }
+  const lost = createTestBattle();
+  lost.updatePlayer({ currentHp: 0 });
+  assert.equal(lost.state.player.xp, 0);
+});
+
+test('removing a grouped row keeps other targets and components intact', () => {
+  const q = new DeferredEffects();
+  q.add(ability('Zombies'));
+  q.add(ability('Zombies'));
+  q.add(ability('LifeStrike'));
+  q.add(ability('Reflection'));
+  for (const i of [3, 1, 0]) q.remove(deferredRows(q)[i].key);
+  const b = createTestBattle();
+  q.activate(b);
+  assert.equal(b.state.player.currentHp, 10);
+  assert.equal(b.state.opponent.currentHp, 7);
+  assert.equal(b.state.activeEffects.length, 0);
+  assert.equal(b.state.impacts.player.Reflection, 1);
+  q.add(ability('Stun_1'));
+  q.clear();
+  assert.deepEqual(deferredRows(q), []);
+});
+
+test('reset clears progression and earned bonuses while keeping manual queue entries and enemy state', () => {
+  const progress = new PlayerProgress(library);
+  progress.setExperience(10);
+  progress.allocate('def', progress.prepare(testCombatants.player));
+  progress.deferred.add(ability('LVLUP_SHLD'));
+  progress.reset();
+  assert.deepEqual(deferredLabels(progress.deferred), ['Игрок · 3 SHLD']);
+  assert.deepEqual(progress.prepare(testCombatants.player), testCombatants.player);
+  const b = createTestBattle();
+  b.updatePlayer({ str: 12, currentHp: 4, def: 45, bld: 150, xp: 20 });
+  progress.allocate('lck', b);
+  progress.allocate('def', b);
+  b.castAbility(ability('ScaryBark', 'opponent'));
+  const enemy = b.state.opponent;
+  b.resetPlayer(testCombatants.player);
+  assert.deepEqual(b.state.player, createTestBattle().state.player);
+  assert.equal(b.state.opponent, enemy);
+  assert.deepEqual(b.state.activeEffects.map(e => e.target), ['opponent']);
 });

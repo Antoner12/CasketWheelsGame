@@ -1,6 +1,7 @@
 {
   "ID": "StrDummy",
   "Name": "Сильный Дамми",
+  "XP_Bounty": 10,
   "Max_HP": 500,
   "ATK": 5,
   "DEF": 10,

@@ -19,6 +19,7 @@ interface DebuggerActions extends EffectActions, AbilityActions {
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
+  resetLevel: () => void;
   playerHealLabel: string;
   hasCharacterAbility: boolean;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
@@ -347,6 +348,9 @@ export function mountCombatDebugger(
     grants.push(button);
     playerStats.element.append(button);
   }
+  const reset = createButton({ label: 'Сбросить уровень', onPress: actions.resetLevel });
+  grants.push(reset);
+  playerStats.element.append(reset);
   element.querySelector('#battle-panel')!.append(controls.element);
 
   const phase = element.querySelector('[data-metric="phase"]')!;

@@ -7,7 +7,7 @@ import type { PlayerProgress } from '../progression';
 import type { PlayerEntity } from '../combat/entity';
 import { resolveAbility } from '../content/ability';
 import { createLevelUp } from './level-up';
-import { deferredLabels } from './deferred';
+import { deferredRows } from './deferred';
 import './battle-setup.css';
 
 interface Actions {
@@ -86,11 +86,19 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
   const progress = () => actions.progress(character.value);
   const pending = screen.querySelector('.setup-pending')!;
   function renderQueue() {
-    const lines = deferredLabels(progress().deferred);
-    pending.replaceChildren(...(lines.length ? lines : ['Нет эффектов']).map(text => {
+    const queue = progress().deferred;
+    const rows = deferredRows(queue);
+    pending.replaceChildren();
+    if (!rows.length) pending.textContent = 'Нет эффектов';
+    for (const { key, text } of rows) {
       const row = document.createElement('span');
-      row.textContent = text;
-      return row;
+      const remove = createButton({ label: '×', onPress: () => { queue.remove(key); renderQueue(); } });
+      remove.setAttribute('aria-label', 'Снять эффект ' + text);
+      row.append(text, remove);
+      pending.append(row);
+    }
+    if (rows.length) pending.append(createButton({
+      label: 'Снять все эффекты', onPress: () => { queue.clear(); renderQueue(); },
     }));
   }
   form.onsubmit = event => {
@@ -109,6 +117,8 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
       progress().setExperience(Math.min(Number.MAX_SAFE_INTEGER, player.xp + 10));
       update();
     },
+  }), createButton({
+    label: 'Сбросить уровень', onPress: () => { progress().reset(); update(); },
   }));
 
   function update() {
@@ -131,7 +141,7 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
     const skill = [equipped.casketAbility?.name, equipped.characterAbility?.name].filter(Boolean).join(' · ') || '—';
     screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}`;
     screen.querySelector('.setup-enemy')!.textContent =
-      `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}`;
+      `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}  ·  Награда ${opponent.xpBounty} XP`;
     screen.querySelector('.setup-ability')!.textContent = opponent.secondaryAbility?.name ?? 'Без способности';
     screen.querySelector('.setup-level span')!.textContent = `Ур. ${player.level} · ${player.xp} XP`;
     renderQueue();

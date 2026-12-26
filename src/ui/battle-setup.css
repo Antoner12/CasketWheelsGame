@@ -112,12 +112,13 @@
 }
 
 .setup-level {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px 9px;
   font-weight: 700;
-  gap: 5px;
+  gap: 8px;
 }
 .setup-side .menu-button {
   min-block-size: 41px;
@@ -145,3 +146,8 @@
   min-width: 0;
   padding: 10px;
 }
+
+.setup-level span { grid-column: 1 / -1; }
+.setup-pending > span { display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+.setup-pending .menu-button { margin: 3px 0 5px; }
+.setup-pending span .menu-button { min-width: 40px; font-size: 1.15rem; }

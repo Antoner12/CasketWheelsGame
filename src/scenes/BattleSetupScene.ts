@@ -31,7 +31,7 @@ export class BattleSetupScene extends Phaser.Scene {
         const battle = testBattle(library, character, enemy, casket);
         this.scene.start(sceneKeys.combat, {
           progress,
-          participants: { ...battle.participants, player: progress.prepare(battle.participants.player) },
+          participants: battle.participants,
           location: battle.location,
           sprites: battle.sprites,
           casket: battle.casket,

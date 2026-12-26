@@ -10,7 +10,7 @@ function duration(n: number, attack: boolean) {
   return n + ' ' + words[form === 'one' ? 0 : form === 'few' ? 1 : 2];
 }
 
-export function deferredLabels(queue: DeferredEffects) {
+export function deferredRows(queue: DeferredEffects) {
   const groups = new Map<string, { target: string; count: number; name: string; effect?: EffectDefinition }>();
   function add(target: string, id: string, count: number, name: string, effect?: EffectDefinition) {
     const key = target + ':' + id;
@@ -29,14 +29,14 @@ export function deferredLabels(queue: DeferredEffects) {
       add(impactTarget(ability.mechanic, ability.caster), ability.mechanic, count, ability.name);
     }
   }
-  return [...groups.values()].map(({ target, count, name, effect }) => {
+  return [...groups].map(([key, { target, count, name, effect }]) => {
     const prefix = (target === 'player' ? 'Игрок' : 'Враг') + ' · ';
-    if (!effect) return prefix + name + ' ×' + count;
+    if (!effect) return { key, text: prefix + name + ' ×' + count };
     const instant = effect.frequency === 'once' && !effect.restore;
     const stacks = effect.stacks * count;
     const value = instant ? magnitude(effect) * count : magnitude({ ...effect, stacks });
     const amount = effect.attribute === 'shld' && value > 0 ? value : signed(value);
     const time = instant ? '' : ' (' + (effect.infinite ? '∞' : duration(stacks, effect.unit === 'attack')) + ')';
-    return prefix + amount + ' ' + attributes[effect.attribute].label + time;
+    return { key, text: prefix + amount + ' ' + attributes[effect.attribute].label + time };
   });
 }

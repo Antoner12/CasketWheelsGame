@@ -1,6 +1,7 @@
 {
   "ID": "Dog1",
   "Name": "Безумная собака",
+  "XP_Bounty": 3,
   "Max_HP": 10,
   "ATK": 2,
   "DEF": 0,

@@ -168,7 +168,7 @@ export function mountCombatView(
       renderStats(state);
       if (turn.phase === 'applying' || turn.phase === 'overTime') return;
       opponent.setStun(stunTurns(state));
-      outcome.textContent = state.status === 'victory' ? 'Победа'
+      outcome.textContent = state.status === 'victory' ? 'Победа' + (state.victoryXp ? ' · +' + state.victoryXp + ' XP' : '')
         : state.status === 'defeat' ? 'Поражение' : state.status === 'escape' ? 'Побег' : '';
     },
     showRecovery(role: CombatRole, restored: number) {
