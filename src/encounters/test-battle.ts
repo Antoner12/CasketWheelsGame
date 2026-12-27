@@ -2,11 +2,12 @@ import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../co
 import { resolveAbility } from '../content/ability.ts';
 import { createPlayer } from '../combat/entity.ts';
 import type { Card, Library } from '../content/library.ts';
+import { startingCasket } from '../session.ts';
 
 export { resolveAbility };
 
 export const defaults = {
-  character: 'Scel1', enemy: 'Dummy', casket: 'Old_casket', location: 'GraveyardDebug',
+  character: 'Scel1', enemy: 'Dummy', casket: startingCasket, location: 'GraveyardDebug',
 };
 
 function get<T>(entries: ReadonlyMap<string, T>, id: string): T {

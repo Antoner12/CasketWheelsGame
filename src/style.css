@@ -163,12 +163,12 @@ body {
 }
 
 @media (hover: hover) {
-  .menu-button:hover {
+  .menu-button:where(:enabled):hover {
     background: var(--lcd-medium-dark);
     color: var(--lcd-light);
   }
 
-  .menu-button--primary:hover {
+  .menu-button--primary:where(:enabled):hover {
     background: var(--lcd-dark);
   }
 }
@@ -178,7 +178,15 @@ body {
   outline-offset: 3px;
 }
 
-.menu-button:active {
+.menu-screen .menu-button:disabled {
+  cursor: default;
+  color: var(--lcd-medium-dark);
+  background: transparent;
+  border-color: var(--lcd-medium-dark);
+  box-shadow: none;
+}
+
+.menu-button:where(:enabled):active {
   transform: translateY(3px);
   box-shadow: none;
   background: var(--lcd-dark);

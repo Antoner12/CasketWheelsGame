@@ -1,5 +1,6 @@
 export interface ButtonOptions {
   label: string;
+  disabled?: boolean;
   style?: 'primary' | 'back';
   icon?: 'bug';
   onPress?: () => void;
@@ -8,6 +9,7 @@ export interface ButtonOptions {
 export function createButton(action: ButtonOptions): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
+  button.disabled = action.disabled ?? false;
   button.className = 'menu-button';
   if (action.style) button.classList.add(`menu-button--${action.style}`);
 
