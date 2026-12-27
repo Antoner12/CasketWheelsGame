@@ -1,0 +1,46 @@
+.menu-screen.story-screen {
+  padding-inline: clamp(14px, 4.5vw, 20px);
+}
+
+.story-screen .menu-content {
+  display: grid;
+  gap: clamp(10px, 2dvh, 18px);
+}
+
+.story-screen .story-arena {
+  overflow: hidden;
+  padding: 0;
+  inline-size: 100%;
+}
+
+.story-sprite {
+  position: absolute;
+  translate: -50% -100%;
+  transform-origin: center bottom;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.story-narrative {
+  margin: 0;
+  min-block-size: calc(4.5em + 32px);
+  padding: 14px;
+  border: 2px solid;
+  box-shadow: inset 0 0 0 3px var(--lcd-light), inset 0 0 0 4px var(--lcd-medium-dark);
+  font-size: clamp(1rem, 5cqi, 1.2rem);
+  font-weight: 550;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.story-narrative strong {
+  font-weight: 850;
+}
+
+.story-screen .menu-actions {
+  min-block-size: clamp(46px, 7.5dvh, 62px);
+}
+
+.story-screen .menu-button {
+  margin: 0;
+}

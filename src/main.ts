@@ -5,6 +5,8 @@ import { BattleSetupScene } from './scenes/BattleSetupScene';
 import { CombatScene } from './scenes/CombatScene';
 import { DebugMenuScene } from './scenes/DebugMenuScene';
 import { MainMenuScene } from './scenes/MainMenuScene';
+import { CharacterSelectScene } from './scenes/CharacterSelectScene';
+import { StoryScene } from './scenes/StoryScene';
 import './style.css';
 
 const rootStyle = document.documentElement.style;
@@ -29,7 +31,7 @@ new Phaser.Game({
   parent: canvasHost,
   backgroundColor: lcdPalette.light,
   scale: { mode: Phaser.Scale.RESIZE },
-  scene: [MainMenuScene, DebugMenuScene, BattleSetupScene, CombatScene],
+  scene: [MainMenuScene, CharacterSelectScene, StoryScene, DebugMenuScene, BattleSetupScene, CombatScene],
   callbacks: {
     postBoot(game) {
       // The shell can resize when browser chrome or menu content changes.

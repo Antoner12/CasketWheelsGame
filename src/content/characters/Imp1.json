@@ -1,0 +1,12 @@
+{
+  "ID": "Imp1",
+  "Name": "Черт",
+  "Type": "Бес",
+  "STR": 2,
+  "DEF": 0,
+  "LCK": 1,
+  "Ability": null,
+  "Sprite": "Imp1.png",
+  "Special_Name": "Черта",
+  "Flavor_Text": "Считает твои грехи"
+}
