@@ -21,9 +21,10 @@
   pointer-events: none;
 }
 
-.story-narrative {
-  margin: 0;
-  min-block-size: calc(4.5em + 32px);
+.story-caption {
+  display: grid;
+  grid-template-rows: minmax(4.5em, auto) 1.6em;
+  gap: 4px;
   padding: 14px;
   border: 2px solid;
   box-shadow: inset 0 0 0 3px var(--lcd-light), inset 0 0 0 4px var(--lcd-medium-dark);
@@ -33,8 +34,60 @@
   overflow-wrap: anywhere;
 }
 
+.story-narrative {
+  margin: 0;
+  align-self: center;
+}
+
+.story-narrative.centered {
+  text-align: center;
+  text-wrap: balance;
+}
+
+.story-caption:has(+ .menu-actions > button) .story-narrative {
+  grid-row: 1 / -1;
+}
+
+.story-narrative.bold,
 .story-narrative strong {
   font-weight: 850;
+}
+
+.story-hint {
+  justify-self: end;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--lcd-medium-dark);
+  font: 550 .8rem var(--ui-font);
+  cursor: pointer;
+}
+
+.story-hint:focus-visible {
+  outline: 1px dashed currentColor;
+  outline-offset: 2px;
+}
+
+.story-hint::after {
+  content: '';
+  display: inline-block;
+  margin-inline-start: 7px;
+  border: 5px solid transparent;
+  border-top: 6px solid currentColor;
+  vertical-align: -4px;
+}
+
+.story-screen:has(.story-hint:not([hidden])) {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.story-curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: black;
 }
 
 .story-screen .menu-actions {

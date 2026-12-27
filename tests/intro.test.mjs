@@ -22,7 +22,7 @@ test('each starting character gets their own crypt scene and the starting casket
       for (const path of [chapter.background, ...Object.values(chapter.sprites).map(sprite => sprite.src)]) {
         assert.ok(existsSync(new URL('../public/' + path, import.meta.url)), path);
       }
-      for (const step of chapter.steps) {
+      for (const step of chapter.steps.flatMap(step => [step, ...(step.loop ?? [])])) {
         for (const motion of step.motions ?? []) {
           assert.ok(Object.hasOwn(chapter.sprites, motion.sprite), motion.sprite);
         }
@@ -30,4 +30,17 @@ test('each starting character gets their own crypt scene and the starting casket
     }
   }
   assert.equal(hasSave(), false);
+});
+
+test('intro waits for three clicks in the apartment and one in the empty crypt', () => {
+  const [apartment, crypt] = intro({
+    character: library.characters.get('Scel1'), name: 'Костя', casket: library.caskets.get(startingCasket),
+  });
+  const pauses = apartment.steps.filter(step => step.advanceOnClick);
+  assert.deepEqual(pauses.map(step => step.line.speaker ?? step.line.text), ['Где-то в России...', 'Радио', 'Девочка']);
+  assert.equal(pauses[1].loop[0].motions[0].sprite, 'radio');
+  assert.ok(pauses[2].loop.some(beat => beat.motions.some(motion => motion.sprite === 'girl')));
+  assert.ok(apartment.fadeIn && apartment.fadeOut && crypt.fadeIn);
+  assert.deepEqual(crypt.steps.filter(step => step.advanceOnClick), [crypt.steps[0]]);
+  assert.equal(crypt.steps[0].line.text, 'В одном старом склепе...');
 });

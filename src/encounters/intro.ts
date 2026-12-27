@@ -30,16 +30,27 @@ function run(x: number, flip: boolean, repeats: number) {
 const apartment: StoryChapter = {
   title: 'Квартира',
   background: 'assets/locations/Apartment_Intro.png',
+  fadeIn: 1000,
+  fadeOut: 650,
   sprites: {
     radio: { name: 'Радио', src: 'assets/items/Radio.png', size: 48, x: 43, y: 111 },
-    girl: { name: 'Девочка', src: 'assets/enemies/LilGirl.png', size: 96, x: 258, y: 176 },
+    girl: { name: 'Девочка', src: 'assets/enemies/LilGirl.png', size: 96, x: 440, y: 176 },
   },
   steps: [
-    { duration: 300 },
+    { line: { text: 'Где-то в России...', centered: true }, advanceOnClick: true },
     {
-      line: { speaker: 'Радио', text: 'Девочка, девочка, берегись! Гроб на Колесиках ищет тебя. Прячься.' },
-      duration: 4000,
-      motions: [{ sprite: 'radio', frames: broadcast, repeats: 14 }],
+      line: { text: '' },
+      duration: 650,
+      motions: [{ sprite: 'girl', x: 258, frames: hop, repeats: 4, easing: 'ease-out' }],
+    },
+    {
+      line: {
+        speaker: 'Радио',
+        text: 'Девочка, девочка, берегись! Гроб на колесиках ищет тебя. Прячься.',
+        emphasis: 'Гроб на колесиках',
+      },
+      advanceOnClick: true,
+      loop: [{ duration: 300, motions: [{ sprite: 'radio', frames: broadcast }] }],
     },
     {
       line: { speaker: 'Девочка', text: 'кричит' },
@@ -53,10 +64,14 @@ const apartment: StoryChapter = {
           { transform: 'translateY(0)' },
         ],
       }],
+      advanceOnClick: true,
+      loop: [
+        { duration: 500, motions: [run(116, false, 3)] },
+        { duration: 670, motions: [run(332, true, 4)] },
+        { duration: 540, motions: [run(155, false, 3)] },
+        { duration: 380, motions: [run(258, true, 2)] },
+      ],
     },
-    { duration: 500, motions: [run(116, false, 3)] },
-    { duration: 670, motions: [run(332, true, 4)] },
-    { duration: 540, motions: [run(155, false, 3)] },
   ],
 };
 
@@ -64,13 +79,18 @@ function crypt({ character, name, casket }: GameSession): StoryChapter {
   return {
     title: 'Склеп',
     background: 'assets/locations/Crypt_Intro.png',
+    fadeIn: 900,
     sprites: {
       casket: { name: casket.Name, src: 'assets/caskets/' + casket.Sprite, size: 88, x: 430, y: 181, flip: true },
-      hero: { name: name + ' · ' + character.Name, src: 'assets/characters/' + character.Sprite, size: 96, x: -48, y: 182 },
+      hero: { name: name + ' · ' + character.Name, src: 'assets/characters/' + character.Sprite, size: 96, x: -56, y: 182 },
     },
     steps: [
-      { duration: 420 },
-      { duration: 900, motions: [{ sprite: 'hero', x: 148, frames: hop, repeats: 5, easing: 'ease-out' }] },
+      { line: { text: 'В одном старом склепе...', centered: true }, advanceOnClick: true },
+      {
+        line: { text: '' },
+        duration: 900,
+        motions: [{ sprite: 'hero', x: 148, frames: hop, repeats: 5, easing: 'ease-out' }],
+      },
       { duration: 760, motions: [{ sprite: 'casket', x: 232, frames: roll, repeats: 5, easing: 'ease-out' }] },
       { duration: 320 },
       { duration: 580, motions: [{ sprite: 'casket', x: 44, frames: roll, repeats: 4, easing: 'ease-in-out' }] },
@@ -82,7 +102,7 @@ function crypt({ character, name, casket }: GameSession): StoryChapter {
         ],
       },
       {
-        line: { text: 'Ваше приключение начинается! Найдите девочку!' },
+        line: { text: 'Ваше приключение начинается! Найдите девочку!', centered: true, bold: true },
         actions: [{ label: 'Выйти из склепа' }],
       },
     ],
