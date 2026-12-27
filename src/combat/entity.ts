@@ -123,9 +123,12 @@ export function createOpponent({
 
 export function spendStatPoint(player: PlayerEntity, stat: PrimaryStat): PlayerEntity | null {
   if (player.availableStatPoints === 0) return null;
-  return createPlayer({
-    ...player,
+  if (player[stat] >= (stat === 'str' ? MAX_STRENGTH : Number.MAX_SAFE_INTEGER)) return null;
+  const stats = stat === 'str' ? statsFromStrength(player.str + 1) : undefined;
+  return withResources({
+    ...player, ...stats,
+    currentHp: stats?.maxHp ?? player.currentHp,
     [stat]: player[stat] + 1,
     spentStatPoints: player.spentStatPoints + 1,
-  });
+  }, player.xp, player.bld);
 }

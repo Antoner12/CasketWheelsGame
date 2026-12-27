@@ -1,3 +1,4 @@
+import { wagerDescription } from './turn-controls';
 import { createButton } from '../button';
 import { commandLimit, isDebuggerCommand } from './console-command';
 import { reducedMotion } from './animation';
@@ -91,7 +92,8 @@ export function createBattleSettings(
       <h2>Как играть</h2>
       <p><strong>Крутите слоты, чтобы победить своего врага!</strong></p>
       <p>Составляйте комбинации из одинаковых символов <strong>слева направо</strong>, чтобы усилить выпадающие слоты. Но помните, что Ваш враг тоже так умеет!</p>
-      <p>Вы можете <strong>удвоить ставку</strong> или войти в режим <strong>Ярости</strong>, в котором в зачёт идут все символы, выпавшие в слот-машине.</p>
+      <p><strong>Ставка.</strong> ${wagerDescription}.</p>
+      <p>В режиме <strong>Ярости</strong> в зачёт идут все символы, выпавшие в слот-машине.</p>
       <p>Показатели здоровья размещены над сражающимися, а журнал боя позволит Вам не потеряться.</p>
       <p>Успехов!</p>`;
     const thanks = createButton({ label: 'Спасибо, я всё понял', style: 'primary', onPress: () => dialog.close() });

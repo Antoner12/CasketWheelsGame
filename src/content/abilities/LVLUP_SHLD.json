@@ -1,0 +1,22 @@
+{
+  "ID": "LVLUP_SHLD",
+  "Name": "LVLUP SHLD",
+  "Type": "SMP",
+  "Icon": "🛡️",
+  "Effects": [
+    {
+      "Name": "LVLUP SHLD",
+      "Target": "self",
+      "Parameter": "SHLD",
+      "Value": 3,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": false,
+      "Combo_Stacking": false,
+      "Restacking": "Duration+Magnitude"
+    }
+  ]
+}

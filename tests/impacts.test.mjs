@@ -124,7 +124,7 @@ test('8. Victory, defeat, escape and both restarts clear unspent stacks', () => 
 });
 
 test('enemy and player special cards use caster-relative targets and stack by combo', () => {
-  for (const id of ['Cancel', 'Reflection']) {
+  for (const id of ['Cancel', 'Reflection', 'IgnoreDef', 'Piercing']) {
     const cards = structuredClone(files);
     cards['enemies/Dummy.json'].Ability = id;
     cards['characters/Scel1.json'].Ability = id;

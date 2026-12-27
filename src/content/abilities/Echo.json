@@ -1,0 +1,8 @@
+{
+  "ID": "Echo",
+  "Name": "Эхо",
+  "Type": "Special",
+  "Mechanic": "Echo",
+  "Combo": true,
+  "Icon": "📣"
+}

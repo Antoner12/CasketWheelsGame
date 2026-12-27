@@ -1,5 +1,7 @@
+import { cleanseKinds, impactKinds } from '../combat/impacts.ts';
 import type { Attribute } from '../combat/battle-stats.ts';
-import { restackingModes } from '../combat/over-time.ts';
+import { parseValue, supportsValue } from '../combat/effect-value.ts';
+import { resolveTarget, restackingModes } from '../combat/over-time.ts';
 import { MAX_STRENGTH } from '../combat/entity.ts';
 
 type Row = Record<string, unknown>;
@@ -51,7 +53,7 @@ function effect(input: unknown) {
   const e = row(input);
   const Target = choice(e, 'Target', ['self', 'opponent', 'both']);
   const Parameter = choice(e, 'Parameter', Object.keys(parameters) as (keyof typeof parameters)[]);
-  const Value = integer(e, 'Value');
+  const Value = parseValue(e.Value);
   const Frequency = choice(e, 'Frequency', ['once', 'everyUnit']);
   const Stacks = integer(e, 'Stacks', 1);
   const Duration_Unit = choice(e, 'Duration_Unit', ['turn', 'attack']);
@@ -59,15 +61,18 @@ function effect(input: unknown) {
   const Infinite = flag(e, 'Infinite');
   const Restore = flag(e, 'Restore');
   const Ignore_DEF = flag(e, 'Ignore_DEF');
-  if (Ignore_DEF && (Parameter !== 'HP' || Value >= 0)) throw Error('Ignore_DEF');
-  return { Name: text(e, 'Name'), Target, Parameter, Value, Frequency, Stacks, Duration_Unit, Combo_Stacking: flag(e, 'Combo_Stacking'), Restacking, Infinite, Restore, Ignore_DEF };
+  const Ignore_SHLD = 'Ignore_SHLD' in e ? flag(e, 'Ignore_SHLD') : false;
+  if (Ignore_SHLD && (Parameter !== 'HP' || (typeof Value === 'number' && Value >= 0))) throw Error('Ignore_SHLD');
+  if (Ignore_DEF && (Parameter !== 'HP' || (typeof Value === 'number' && Value >= 0))) throw Error('Ignore_DEF');
+  return { Name: text(e, 'Name'), Target, Parameter, Value, Frequency, Stacks, Duration_Unit, Combo_Stacking: flag(e, 'Combo_Stacking'), Restacking, Infinite, Restore, Ignore_DEF, Ignore_SHLD };
 }
 
 function ability(data: Row) {
   const Icon = text(data, 'Icon');
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
-    const Mechanic = choice(data, 'Mechanic', ['stun', 'Cancel', 'Reflection']);
+    const Mechanic = choice(data, 'Mechanic', ['stun', ...impactKinds, ...cleanseKinds]);
+    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse') && flag(data, 'Combo')) throw Error('Combo');
     if (Mechanic !== 'stun') return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
     return {
       Icon, Type, Combo: flag(data, 'Combo'), Mechanic,
@@ -93,7 +98,8 @@ const parsers = {
     STR: integer(d, 'STR'), DEF: integer(d, 'DEF'), LCK: integer(d, 'LCK'),
   }),
   enemies: (d: Row) => ({
-    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), Max_HP: integer(d, 'Max_HP', 1),
+    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
+    BLD_Bounty: integer(d, 'BLD_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
     ATK: integer(d, 'ATK', 0), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
   locations: (d: Row) => ({
@@ -148,6 +154,10 @@ export function loadLibrary(files: Record<string, unknown>): Library {
       if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
       if (source.Type === 'SMP') for (const e of source.Effects) {
         if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
+        const caster = kind === 'locations' ? undefined : kind === 'enemies' ? 'opponent' : 'player';
+        if (!supportsValue(e.Value, caster, resolveTarget(caster ?? 'player', e.Target))) {
+          throw Error(`${entry.ID} — unavailable Value source`);
+        }
         const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';
         if (!playerOnly && ['XP', 'BLD'].includes(e.Parameter)) throw Error(`${entry.ID} — ${e.Parameter}`);
       }

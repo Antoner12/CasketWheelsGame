@@ -39,7 +39,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       player: { str: 2, lck: 1, atk: 2, def: 1, maxHp: 10 },
       opponent: { lck: 1, atk: 2, def: 0, maxHp: 10 },
     },
-    impacts: { player: { Cancel: 0, Reflection: 0 }, opponent: { Cancel: 0, Reflection: 0 } },
+    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 } },
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
@@ -78,7 +78,7 @@ test('earns and spends one stat point per 10 XP across STR, LCK and DEF', () => 
 
   for (const stat of ['lck', 'def', 'str']) player = spendStatPoint(player, stat);
   assert.deepEqual([player.str, player.lck, player.def], [3, 1, 1]);
-  assert.deepEqual([player.atk, player.maxHp, player.currentHp], [3, 15, 10]);
+  assert.deepEqual([player.atk, player.maxHp, player.currentHp], [3, 15, 15]);
   assert.equal(player.availableStatPoints, 0);
   assert.equal(spendStatPoint(player, 'def'), null);
   assert.equal(createPlayer({ ...player, xp: 5 }).availableStatPoints, 0);
@@ -339,7 +339,7 @@ test('restart with current stats refills HP and clears battle effects and histor
     baseStats, activeEffects: [], bonuses: { player: {}, opponent: {} },
     player: { ...player, currentHp: 15 },
     opponent: { ...opponent, currentHp: 17 },
-    impacts: { player: { Cancel: 0, Reflection: 0 }, opponent: { Cancel: 0, Reflection: 0 } },
+    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 } },
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',

@@ -1,3 +1,4 @@
+import type { EffectValue } from '../../combat/effect-value.ts';
 import type { Attribute } from '../../combat/battle-stats';
 import { magnitude } from '../../combat/over-time.ts';
 import type { ActiveEffect, EffectEvent } from '../../combat/over-time.ts';
@@ -14,6 +15,13 @@ export const attributes: Record<Attribute, { label: string; icon: string }> = {
 
 export function signed(value: number) {
   return value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0';
+}
+
+export function valueText(value: EffectValue) {
+  if (typeof value === 'number') return signed(value);
+  const source = ({ caster: 'кастующего', target: 'цели', opponent: 'оппонента' })[value.Source];
+  return (value.Sign === 1 ? '+' : '−') + value.Parameter + ' ' + source +
+    (value.Mode === 'fixed' ? ' · Фикс' : ' · Динамика');
 }
 
 export function remaining(effect: ActiveEffect) {
@@ -33,6 +41,11 @@ export function statusText(effect: ActiveEffect) {
 export const impactLabels = {
   Cancel: { icon: '✖', name: 'Отмена' },
   Reflection: { icon: '🪞', name: 'Отражение' },
+  Echo: { icon: '📣', name: 'Эхо' },
+  IgnoreDef: { icon: '⛏️', name: 'Пробитие' },
+  Piercing: { icon: '🔪', name: 'Проникновение' },
+  Cleanse: { icon: '🧼', name: 'Очищение' },
+  SelfCleanse: { icon: '🧼', name: 'Самоочищение' },
 };
 
 export function effectIcon(effect: ActiveEffect) {
@@ -56,7 +69,10 @@ export function badgeIcon(icon: string, stacks: number, title: string, negative:
   return badge;
 }
 
+export const cycleMessage = 'Судьбу не обмануть';
+
 function describe(event: EffectEvent) {
+  if (event.kind === 'cycle') return cycleMessage;
   const text = event.reflections && !event.shieldChange
     ? signed(event.hpChange) + ' HP' : describeChange(event);
   return event.reflections ? '🪞 ' + text : text;

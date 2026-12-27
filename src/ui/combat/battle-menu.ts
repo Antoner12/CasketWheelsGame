@@ -171,7 +171,8 @@ export function createBattleMenu(screen: HTMLElement, arena: HTMLElement, sprite
       snapshot = state;
       penalty = losses;
       run.disabled = !turn.canStart;
-      busy = turn.phase !== 'preparation' && !(turn.phase === 'completed' && state.status !== 'ongoing');
+      busy = state.player.availableStatPoints > 0 ||
+        (turn.phase !== 'preparation' && !(turn.phase === 'completed' && state.status !== 'ongoing'));
       hero.disabled = enemy.disabled = help.disabled = busy;
       if (pending && !busy) requestSettings();
     },

@@ -33,6 +33,11 @@
   outline: none;
 }
 
+.combat-header:has(.combat-result:not(:empty)) {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .combat-result {
   flex-shrink: 0;
   margin: 0;
@@ -65,21 +70,16 @@
 }
 
 .effect-trays {
-  display: flex;
-  justify-content: space-between;
+  grid-area: 2 / 1 / 3 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 4px;
 }
 
-@container (max-width: 339px) {
-  .combat-health:has(.effect-icon) .effect-trays {
-    grid-area: 2 / 1 / 3 / -1;
-  }
-
-  .combat-health:has(.effect-icon) .combat-hp:last-child {
-    grid-column: 3;
-  }
-}
+.effect-trays:not(:has(.modifier-tray > :not([hidden]))) { display: none; }
+.combat-hp:last-child { grid-column: 3; }
+.modifier-tray--enemy { grid-column: 2; }
 
 .combat-shield {
   flex-basis: 100%;

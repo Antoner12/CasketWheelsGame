@@ -1,0 +1,8 @@
+{
+  "ID": "SelfCleanse",
+  "Name": "Самоочищение",
+  "Type": "Special",
+  "Mechanic": "SelfCleanse",
+  "Combo": false,
+  "Icon": "🧼"
+}

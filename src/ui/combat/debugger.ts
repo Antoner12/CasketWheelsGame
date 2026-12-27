@@ -12,6 +12,7 @@ import type { EffectActions } from './effect-editor';
 import type { SymbolFaces } from './reels';
 import './debugger.css';
 
+import { wagerDescription } from './turn-controls';
 import { createAbilityPicker, createSpecialEditor, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
@@ -19,6 +20,7 @@ interface DebuggerActions extends EffectActions, AbilityActions {
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
+  resetLevel: () => void;
   playerHealLabel: string;
   hasCharacterAbility: boolean;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
@@ -229,7 +231,8 @@ function createBattleControls(actions: DebuggerActions) {
   return {
     element,
     healPlayer, healOpponent,
-    setBusy(busy: boolean) {
+    setBusy(busy: boolean, pendingLevel: boolean) {
+      element.inert = pendingLevel;
       healPlayer.disabled = busy;
       healOpponent.disabled = busy;
     },
@@ -346,6 +349,9 @@ export function mountCombatDebugger(
     grants.push(button);
     playerStats.element.append(button);
   }
+  const reset = createButton({ label: 'Сбросить уровень', onPress: actions.resetLevel });
+  grants.push(reset);
+  playerStats.element.append(reset);
   element.querySelector('#battle-panel')!.append(controls.element);
 
   const phase = element.querySelector('[data-metric="phase"]')!;
@@ -357,6 +363,7 @@ export function mountCombatDebugger(
       button.textContent = active ? 'Вкл' : 'Выкл';
       button.setAttribute('aria-pressed', String(active));
       button.title = active ? 'Отключить без возврата BLD' : 'Включить без списания BLD';
+      if (key === 'wager') button.title += '. ' + wagerDescription;
       button.disabled = !turn.canStart;
     };
   });
@@ -428,7 +435,7 @@ export function mountCombatDebugger(
       stunForces.render(distribution.mode === 'stun', canSpin);
       currentPlayer = state.player;
       grants.forEach(button => { button.disabled = busy; });
-      controls.setBusy(busy);
+      controls.setBusy(busy, state.player.availableStatPoints > 0);
     },
     toggle() {
       if (element.isConnected) element.remove();

@@ -131,7 +131,7 @@ export async function showChanges(
 }
 
 export async function showNotice(
-  arena: HTMLElement, message: string, style: 'environment' | 'ability' | 'tick', signal: AbortSignal,
+  arena: HTMLElement, message: string, style: 'environment' | 'ability' | 'tick' | 'cycle', signal: AbortSignal,
 ) {
   const notice = document.createElement('p');
   notice.className = 'combat-notice';
@@ -140,12 +140,12 @@ export async function showNotice(
   veil.className = `combat-veil combat-veil--${style}`;
   arena.append(notice);
 
-  const duration = style === 'environment' ? 2000 : style === 'ability' ? 1250 : 650;
+  const duration = style === 'environment' ? 2000 : style === 'tick' ? 650 : 1250;
   const frames = reducedMotion()
     ? [{ opacity: 1 }, { opacity: 1 }]
     : [{ opacity: 1 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }];
   const animations = [playAnimation(notice, frames, { duration }, signal)];
-  if (style !== 'tick' && !reducedMotion()) {
+  if ((style === 'environment' || style === 'ability') && !reducedMotion()) {
     arena.append(veil);
     animations.push(playAnimation(veil, [
       { opacity: 0, transform: 'translateY(12%)' },

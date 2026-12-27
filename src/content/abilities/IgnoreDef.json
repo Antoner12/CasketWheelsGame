@@ -1,0 +1,8 @@
+{
+  "ID": "IgnoreDef",
+  "Name": "Пробитие",
+  "Type": "Special",
+  "Mechanic": "IgnoreDef",
+  "Combo": true,
+  "Icon": "⛏️"
+}

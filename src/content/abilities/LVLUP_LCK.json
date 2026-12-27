@@ -1,0 +1,22 @@
+{
+  "ID": "LVLUP_LCK",
+  "Name": "LVLUP LCK",
+  "Type": "SMP",
+  "Icon": "🍀",
+  "Effects": [
+    {
+      "Name": "LVLUP LCK",
+      "Target": "self",
+      "Parameter": "LCK",
+      "Value": 5,
+      "Frequency": "once",
+      "Stacks": 3,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": true,
+      "Ignore_DEF": false,
+      "Combo_Stacking": false,
+      "Restacking": "Duration"
+    }
+  ]
+}
