@@ -27,16 +27,31 @@ interface StoryAction {
   onPress?: () => void;
 }
 
-interface StoryStep {
-  line?: { speaker?: string; text: string };
+interface StoryLine {
+  speaker?: string;
+  text: string;
+  emphasis?: string;
+  centered?: boolean;
+  bold?: boolean;
+}
+
+interface AnimationBeat {
   duration?: number;
   motions?: Motion[];
+}
+
+interface StoryStep extends AnimationBeat {
+  line?: StoryLine;
+  advanceOnClick?: boolean;
+  loop?: AnimationBeat[];
   actions?: StoryAction[];
 }
 
 export interface StoryChapter {
   title: string;
   background: string;
+  fadeIn?: number;
+  fadeOut?: number;
   sprites: Record<string, Sprite>;
   steps: StoryStep[];
 }
@@ -78,6 +93,42 @@ function createSprite(sprite: Sprite) {
   return { image, move };
 }
 
+function showLine(container: HTMLElement, line: StoryLine) {
+  container.replaceChildren();
+  container.classList.toggle('centered', !!line.centered);
+  container.classList.toggle('bold', !!line.bold);
+  function strong(text: string) {
+    const label = document.createElement('strong');
+    label.textContent = text;
+    container.append(label);
+  }
+  if (line.speaker) strong(line.speaker + ': ');
+  const { text, emphasis } = line;
+  if (emphasis && text.includes(emphasis)) {
+    const start = text.indexOf(emphasis);
+    container.append(text.slice(0, start));
+    strong(emphasis);
+    container.append(text.slice(start + emphasis.length));
+  } else {
+    container.append(text);
+  }
+}
+
+function waitForClick(screen: HTMLElement, hint: HTMLButtonElement, signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    function finish() {
+      screen.removeEventListener('click', finish);
+      signal.removeEventListener('abort', finish);
+      hint.hidden = true;
+      resolve();
+    }
+    hint.hidden = false;
+    hint.focus({ preventScroll: true });
+    screen.addEventListener('click', finish);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
 function choose(container: HTMLElement, actions: StoryAction[], signal: AbortSignal) {
   return new Promise<void>(resolve => {
     function finish() {
@@ -108,14 +159,27 @@ export function mountStory(host: HTMLElement, chapters: StoryChapter[], onComple
     <div class="menu-content">
       <header class="combat-header"><h1 tabindex="-1"></h1></header>
       <div class="combat-arena story-arena"></div>
-      <p class="story-narrative" role="status" aria-atomic="true"></p>
+      <div class="story-caption">
+        <p class="story-narrative" role="status" aria-atomic="true"></p>
+        <button type="button" class="story-hint" hidden>Нажмите, чтобы продолжить</button>
+      </div>
       <div class="menu-actions"></div>
-    </div>`;
+    </div>
+    <div class="story-curtain" aria-hidden="true"></div>`;
   const heading = screen.querySelector('h1')!;
   const arena = screen.querySelector('.story-arena')!;
   const narrative = screen.querySelector('p')!;
+  const hint = screen.querySelector('button')!;
+  const curtain = screen.querySelector<HTMLElement>('.story-curtain')!;
   const actions = screen.querySelector<HTMLElement>('.menu-actions')!;
   host.replaceChildren(screen);
+
+  async function fade(opacity: number, duration = 0) {
+    if (duration && !reducedMotion()) {
+      await playAnimation(curtain, [{ opacity: 1 - opacity }, { opacity }], { duration, easing: 'ease-in-out' }, signal);
+    }
+    curtain.style.opacity = String(opacity);
+  }
 
   async function play() {
     for (const chapter of chapters) {
@@ -132,29 +196,46 @@ export function mountStory(host: HTMLElement, chapters: StoryChapter[], onComple
       arena.replaceChildren(...images);
       narrative.replaceChildren();
 
-      for (const step of chapter.steps) {
-        if (step.line) {
-          const { speaker, text } = step.line;
-          narrative.replaceChildren();
-          if (speaker) {
-            const label = document.createElement('strong');
-            label.textContent = speaker + ': ';
-            narrative.append(label);
-          }
-          narrative.append(text);
-        }
-        const duration = step.duration ?? 0;
-        const motions = step.motions ?? [];
+      async function animate({ duration = 0, motions = [] }: AnimationBeat, stop: AbortSignal) {
         await Promise.all([
-          wait(duration, signal),
-          ...motions.map(motion => sprites.get(motion.sprite)!.move(motion, duration, signal)),
+          wait(duration, stop),
+          ...motions.map(motion => sprites.get(motion.sprite)!.move(motion, duration, stop)),
         ]);
+      }
+
+      async function repeat(beats: AnimationBeat[], stop: AbortSignal) {
+        while (!stop.aborted) {
+          for (const beat of beats) {
+            if (stop.aborted) return;
+            await animate(beat, stop);
+          }
+        }
+      }
+
+      let loop: AbortController | undefined;
+      for (const [index, step] of chapter.steps.entries()) {
+        loop?.abort();
+        if (step.line) showLine(narrative, step.line);
+        if (index === 0) await fade(0, chapter.fadeIn);
         if (signal.aborted) return;
+        if (step.duration || step.motions) await animate(step, signal);
+        if (signal.aborted) return;
+        if (step.loop?.length && !reducedMotion()) {
+          loop = new AbortController();
+          void repeat(step.loop, AbortSignal.any([signal, loop.signal]));
+        }
+        if (step.advanceOnClick) {
+          await waitForClick(screen, hint, signal);
+          if (signal.aborted) return;
+        }
         if (step.actions?.length) {
           await choose(actions, step.actions, signal);
           if (signal.aborted) return;
         }
       }
+      if (chapter.fadeOut) await fade(1, chapter.fadeOut);
+      loop?.abort();
+      if (signal.aborted) return;
     }
     onComplete();
   }

@@ -25,7 +25,12 @@ export function mountCharacterSelect(host: HTMLElement, library: Library, ids: s
       </div>
       <label>Имя<input name="playerName" required placeholder="Введите имя" spellcheck="false"></label>
       <div class="menu-actions"></div>
-    </form>`;
+    </form>
+    <dialog class="battle-window character-confirm" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Всё верно?</h2>
+      <p></p>
+      <div></div>
+    </dialog>`;
 
   const form = screen.querySelector('form')!;
   const input = form.querySelector('input')!;
@@ -60,13 +65,25 @@ export function mountCharacterSelect(host: HTMLElement, library: Library, ids: s
   start.type = 'submit';
   const back = createButton({ label: 'Назад', style: 'back', onPress: actions.back });
   form.querySelector('.menu-actions')!.append(start, back);
+  const confirm = screen.querySelector('dialog')!;
+  const yes = createButton({
+    label: 'Да', style: 'primary',
+    onPress() {
+      if (!confirm.open) return;
+      start.disabled = true;
+      confirm.close();
+      actions.start(selected, input.value.trim());
+    },
+  });
+  const no = createButton({ label: 'Нет', onPress: () => confirm.close() });
+  confirm.querySelector('div')!.append(yes, no);
   input.oninput = () => { start.disabled = !input.value.trim(); };
   form.onsubmit = event => {
     event.preventDefault();
     const name = input.value.trim();
-    if (!name || start.disabled) return;
-    start.disabled = true;
-    actions.start(selected, name);
+    if (!name || start.disabled || confirm.open) return;
+    confirm.querySelector('p')!.textContent = selected.Name + ' · ' + name;
+    confirm.showModal();
   };
 
   select(selected);

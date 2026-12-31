@@ -122,6 +122,25 @@
   margin: 0;
 }
 
+.character-select .character-confirm {
+  inset: 0;
+  margin: auto;
+  width: min(340px, 90vw);
+  padding: 22px 18px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.character-confirm > div {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.character-confirm .menu-button {
+  margin: 0;
+}
+
 @media (max-height: 620px) {
   .menu-screen.character-select {
     padding-block-start: calc(env(safe-area-inset-top, 0px) + 18px);
