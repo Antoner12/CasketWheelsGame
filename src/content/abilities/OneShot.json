@@ -1,0 +1,28 @@
+{
+  "ID": "OneShot",
+  "Name": "УанШот",
+  "Type": "SMP",
+  "Icon": "🔫",
+  "Effects": [
+    {
+      "Name": "УанШот",
+      "Target": "opponent",
+      "Parameter": "HP",
+      "Value": {
+        "Parameter": "Max_HP",
+        "Source": "target",
+        "Sign": -1,
+        "Mode": "fixed"
+      },
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": true,
+      "Ignore_SHLD": true,
+      "Combo_Stacking": false,
+      "Restacking": "Duration"
+    }
+  ]
+}

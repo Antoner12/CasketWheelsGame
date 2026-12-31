@@ -133,6 +133,10 @@ export function mountCombatView(
 
   function appendLog(result: SpinResult, historyLength: number) {
     const entry = document.createElement('li');
+    if (!result.effects.length) {
+      const blank = faces[result.symbols[0]];
+      entry.textContent = blank.glyph + ' ' + blank.label;
+    }
     const parts = result.effects.map((effect, index) => {
       const part = document.createElement('span');
       const special = result.applications.find((frame) => frame.group === index);
@@ -199,7 +203,9 @@ export function mountCombatView(
       void showHpChange(role === 'player' ? player : opponent, restored, debugFeedback.signal);
     },
     showConflicts(events: readonly EffectEvent[]) {
-      if (events.some(e => e.kind === 'cycle')) void showNotice(arena, cycleMessage, 'cycle', new AbortController().signal);
+      if (!events.some(e => e.kind === 'cycle')) return;
+      debugFeedback = new AbortController();
+      void showNotice(arena, cycleMessage, 'cycle', debugFeedback.signal);
     },
     showEdits(events: readonly EffectEvent[], specialName?: string) {
       debugFeedback = new AbortController();
@@ -219,6 +225,8 @@ export function mountCombatView(
       void showChanges(player, opponent, events, debugFeedback.signal);
     },
     reset() {
+      debugFeedback?.abort();
+      opponent.setStun(0);
       menu.reset();
       reels.clear();
       log.replaceChildren();

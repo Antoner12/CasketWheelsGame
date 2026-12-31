@@ -1,8 +1,8 @@
 import { luckConfig, slotWeights } from './symbols.ts';
-import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
+import type { SlotMode, PoolSymbol, SpinSymbols } from './symbols.ts';
 
 export interface SlotChance {
-  readonly symbol: SlotSymbol;
+  readonly symbol: PoolSymbol;
   readonly weight: number;
   readonly probability: number;
 }
@@ -40,7 +40,7 @@ export function getSlotDistribution(
     ENV: environmentalWeight,
   };
 
-  const weightedSymbols = Object.entries(weights) as [SlotSymbol, number][];
+  const weightedSymbols = Object.entries(weights) as [PoolSymbol, number][];
   const totalWeight = weightedSymbols.reduce((sum, [, weight]) => sum + weight, 0);
   return {
     mode,
@@ -50,7 +50,7 @@ export function getSlotDistribution(
   };
 }
 
-function drawSymbol(distribution: SlotDistribution, random: () => number): SlotSymbol {
+function drawSymbol(distribution: SlotDistribution, random: () => number): PoolSymbol {
   const sample = random();
   if (!(sample >= 0 && sample < 1)) {
     throw new RangeError('Random sample must be in [0, 1)');

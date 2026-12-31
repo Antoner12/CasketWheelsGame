@@ -27,6 +27,27 @@ export class PlayerProgress {
     return { ...template, ...player };
   }
 
+  beginEncounter(battle: CombatSystem) {
+    const events = this.deferred.activate(battle);
+    const restoreBattle = battle.captureStart();
+    const gains = { ...this.gains };
+    const spent = this.spent;
+    this.setExperience(battle.state.player.xp);
+    const xp = this.xp;
+    return {
+      events,
+      rewind: () => {
+        restoreBattle();
+        // Discard rewards queued by the abandoned attempt. Opening casts are
+        // already represented in the restored battle and must not run again.
+        this.deferred.clear();
+        this.gains = { ...gains };
+        this.spent = spent;
+        this.setExperience(xp);
+      },
+    };
+  }
+
   reset() {
     this.xp = this.spent = 0;
     this.gains = { str: 0, def: 0, lck: 0 };

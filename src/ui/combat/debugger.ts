@@ -23,6 +23,7 @@ interface DebuggerActions extends EffectActions, AbilityActions {
   resetLevel: () => void;
   playerHealLabel: string;
   hasCharacterAbility: boolean;
+  grantResource: (key: 'xp' | 'bld', amount: number) => void;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
   editOpponent: (key: keyof OpponentStatEdit, value: number) => void;
   force: (symbols: SpinSymbols) => void;
@@ -342,10 +343,9 @@ export function mountCombatDebugger(
   playerStats.element.append(controls.healPlayer);
   opponentStats.element.append(controls.healOpponent);
   const grants: HTMLButtonElement[] = [];
-  let currentPlayer = state.player;
   for (const [key, amount, label] of [['bld', 500, '500 BLD'], ['xp', 10, '10 опыта']] as const) {
     const button = createButton({ label: 'Начислить ' + label });
-    button.onclick = () => actions.editPlayer(key, Math.min(Number.MAX_SAFE_INTEGER, currentPlayer[key] + amount));
+    button.onclick = () => actions.grantResource(key, amount);
     grants.push(button);
     playerStats.element.append(button);
   }
@@ -433,7 +433,6 @@ export function mountCombatDebugger(
       custom.render(distribution, canSpin);
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
-      currentPlayer = state.player;
       grants.forEach(button => { button.disabled = busy; });
       controls.setBusy(busy, state.player.availableStatPoints > 0);
     },

@@ -1,8 +1,8 @@
-import type { SlotSymbol, SpinSymbols } from './symbols.ts';
+import type { PoolSymbol, SpinSymbols } from './symbols.ts';
 import type { Modifiers } from './turn.ts';
 
 export interface SpinAction {
-  readonly action: SlotSymbol;
+  readonly action: PoolSymbol;
   readonly reelCount: number;
   readonly multiplier: number;
 }
@@ -14,6 +14,12 @@ export function resolveSpin(symbols: SpinSymbols, { wager, frenzy }: Partial<Mod
   let start = 0;
   while (start < symbols.length) {
     const action = symbols[start];
+    // An empty reel has no actor, combo or multiplier.
+    if (action === 'BLANK') {
+      if (!frenzy) break;
+      start++;
+      continue;
+    }
     let end = start + 1;
     while (end < symbols.length && symbols[end] === action) end += 1;
     const reelCount = end - start;

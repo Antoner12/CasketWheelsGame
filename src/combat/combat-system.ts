@@ -374,9 +374,9 @@ export class CombatSystem {
     return true;
   }
 
-  startSpin(symbols: SpinSymbols): boolean {
+  startSpin(symbols: SpinSymbols, { forced = false } = {}): boolean {
     if (!this.turn.canStart) return false;
-    this.queueRoll(symbols);
+    this.queueRoll(symbols, forced);
     return true;
   }
 
@@ -495,6 +495,14 @@ export class CombatSystem {
     })));
   }
 
+  grantResource(key: 'xp' | 'bld', amount: number): void {
+    if (!this.turn.canEditStats) return;
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new RangeError('Invalid grant');
+    const { player } = this.state;
+    const updated = withResources(player, player.xp + (key === 'xp' ? amount : 0), player.bld + (key === 'bld' ? amount : 0));
+    this.updateParticipants(refreshDynamic(Object.freeze({ ...this.state, player: updated })));
+  }
+
   updatePlayer(patch: PlayerStatEdit): void {
     if (!this.turn.canEditStats) return;
     this.updateParticipants(refreshDynamic(editStats(this.state, patch, {})));
@@ -531,23 +539,38 @@ export class CombatSystem {
     return frame.events;
   }
 
+  // The encounter's immutable state already includes all opening grants and casts.
+  captureStart() {
+    if (this.pending || this.history.length || !this.turn.canEditStats) {
+      throw new Error('Expected the start of an encounter');
+    }
+    const state = this.state;
+    const turn = this.turnState;
+    return () => this.resetTurn(state, turn);
+  }
+
+  private resetTurn(state: CombatState, turn: TurnState) {
+    this.currentState = state;
+    this.pending = null;
+    this.turnState = turn;
+    this.recentSpins = Object.freeze([]);
+  }
+
   restart({ keepStats = false }: { keepStats?: boolean } = {}): void {
     const clean = clearEffects(this.state);
     const { player, opponent } = clean;
-    this.currentState = keepStats ? Object.freeze({
+    this.resetTurn(keepStats ? Object.freeze({
       ...this.initialState,
       ...initialStats(withHp(player, player.maxHp), withHp(opponent, opponent.maxHp)),
       impacts: this.initialState.impacts,
       ...noStun,
       status: 'ongoing',
-    }) : this.initialState;
-    this.pending = null;
-    this.turnState = initialTurn;
-    this.recentSpins = Object.freeze([]);
+    }) : this.initialState, initialTurn);
   }
 
-  private queueRoll(symbols: SpinSymbols): void {
-    const allowed = this.slotDistribution.entries.map(entry => entry.symbol);
+  private queueRoll(symbols: SpinSymbols, forced = false): void {
+    const allowed: SlotSymbol[] = forced && symbols[0] === 'BLANK'
+      ? ['BLANK'] : this.slotDistribution.entries.map(entry => entry.symbol);
     if (symbols.length !== 3 || symbols.some((symbol) => !allowed.includes(symbol))) {
       throw new RangeError(`Spin must use three symbols from the ${this.slotMode} slot set`);
     }

@@ -1,5 +1,5 @@
 import type { CombatAbility } from '../../combat/combat-system';
-import type { SlotSymbol, SpinSymbols } from '../../combat/symbols';
+import { forcedSlots, type SlotSymbol, type SpinSymbols } from '../../combat/symbols';
 import { playAnimation, reducedMotion, wait } from './animation';
 
 interface SymbolFace {
@@ -9,6 +9,7 @@ interface SymbolFace {
 }
 
 export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
+  ...forcedSlots,
   ATK: { glyph: '⚔️', label: 'Атака игрока', code: 'ATK' },
   CASKET: { glyph: '⚰️', label: 'Применить гроб', code: 'CASKET' },
   ABI: { glyph: '', label: 'Применить способность', code: 'ABI' },

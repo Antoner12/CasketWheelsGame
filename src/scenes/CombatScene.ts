@@ -1,3 +1,5 @@
+import { bindCommands, commandAvailable } from '../ui/combat/console-command';
+import type { CombatRole } from '../combat/entity';
 import type { DeferredShields } from '../combat/deferred';
 import Phaser from 'phaser';
 import { createPlayer } from '../combat/entity';
@@ -40,6 +42,7 @@ export class CombatScene extends Phaser.Scene {
   private combat!: CombatSystem;
   private view!: ReturnType<typeof mountCombatView>;
   private debuggerPanel?: ReturnType<typeof mountCombatDebugger>;
+  private rewind!: () => void;
   private playback: AbortController | null = null;
 
   constructor() {
@@ -61,6 +64,19 @@ export class CombatScene extends Phaser.Scene {
     const { sprites, landscape, debug } = this.encounter;
     const { player, opponent } = this.encounter.participants;
     const faces = encounterFaces(player.casketAbility, opponent.secondaryAbility, this.encounter.location?.onEnvironmental, player.characterAbility);
+    const cast = (id: string, caster: CombatRole, multiplier: 1 | 2 | 3 = 1) => {
+      const ability = resolveAbility(library, id, caster);
+      if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
+      const events = this.combat.castAbility(ability, multiplier);
+      this.renderCombat();
+      if (events && 'mechanic' in ability) this.view.showEdits(events, ability.icon + ' ' + ability.name);
+      else if (events?.length) this.view.showEdits(events);
+    };
+    const grantResource = (key: 'xp' | 'bld', amount: number) => {
+      this.combat.grantResource(key, amount);
+      this.renderCombat();
+    };
+    const force = (symbols: SpinSymbols) => { void this.roll('spin', symbols); };
     const mountDebugger = () => {
       const workspace = host.closest<HTMLElement>('.game-workspace');
       if (!workspace) throw new Error('Missing game workspace');
@@ -77,8 +93,7 @@ export class CombatScene extends Phaser.Scene {
           if (!keepStats) return this.scene.start(sceneKeys.setup);
           this.combat.restart({ keepStats });
           this.view.reset();
-          this.view.showConflicts(this.progress.deferred.activate(this.combat));
-          this.renderCombat();
+          this.beginEncounter();
         },
         abilities: [...library.abilities.values()],
         grant: (id, target, stacks) => {
@@ -87,14 +102,8 @@ export class CombatScene extends Phaser.Scene {
             this.renderCombat();
           }
         },
-        cast: (id, caster, multiplier) => {
-          const ability = resolveAbility(library, id, caster);
-          if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
-          const events = this.combat.castAbility(ability, multiplier);
-          this.renderCombat();
-          if (events && 'mechanic' in ability) this.view.showEdits(events, ability.icon + ' ' + ability.name);
-          else if (events?.length) this.view.showEdits(events);
-        },
+        cast,
+        grantResource,
         toggleDebugModifier: (modifier) => {
           if (this.combat.toggleDebugModifier(modifier)) this.renderCombat();
         },
@@ -126,7 +135,7 @@ export class CombatScene extends Phaser.Scene {
           this.renderCombat();
           if (events) this.view.showEdits(events);
         },
-        force: (symbols) => { void this.roll('spin', symbols); },
+        force,
       });
     };
 
@@ -143,11 +152,22 @@ export class CombatScene extends Phaser.Scene {
       },
       escape: () => { void this.escape(); },
       mainMenu: () => this.scene.start(sceneKeys.mainMenu),
-      toggleDebugger: () => {
-        if (this.debuggerPanel) this.debuggerPanel.toggle();
-        else this.debuggerPanel = mountDebugger();
-        this.renderCombat();
-      },
+      canExecute: command => !this.playback && !this.combat.state.player.availableStatPoints
+        && commandAvailable(command, this.combat.turn),
+      execute: bindCommands({
+        cast, grantResource, force,
+        toggleDebugger: () => {
+          if (this.debuggerPanel) this.debuggerPanel.toggle();
+          else this.debuggerPanel = mountDebugger();
+          this.renderCombat();
+        },
+        rewind: () => {
+          this.cancelPlayback();
+          this.rewind();
+          this.view.reset();
+          this.renderCombat();
+        },
+      }),
     }, {
       casket: this.encounter.casket,
       characterSkill: player.characterAbility?.name,
@@ -155,14 +175,13 @@ export class CombatScene extends Phaser.Scene {
       enemySkill: opponent.secondaryAbility?.name,
     }, landscape);
 
-    this.view.showConflicts(this.progress.deferred.activate(this.combat));
     this.levelUp = createLevelUp(host, library, stat => {
       this.progress.allocate(stat, this.combat);
       this.renderCombat();
     });
     if (debug) this.debuggerPanel = mountDebugger();
 
-    this.renderCombat();
+    this.beginEncounter();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.cancelPlayback();
       this.debuggerPanel?.remove();
@@ -170,6 +189,13 @@ export class CombatScene extends Phaser.Scene {
       this.levelUp.remove();
       this.view.remove();
     });
+  }
+
+  private beginEncounter() {
+    const { events, rewind } = this.progress.beginEncounter(this.combat);
+    this.rewind = rewind;
+    this.renderCombat();
+    this.view.showConflicts(events);
   }
 
   private renderCombat(state = this.combat.state) {
@@ -190,7 +216,7 @@ export class CombatScene extends Phaser.Scene {
   private async roll(action: 'spin' | 'reroll', forced?: SpinSymbols) {
     const distribution = this.combat.slotDistribution;
     const symbols = forced ?? spin(distribution);
-    const started = action === 'reroll' ? this.combat.reroll(symbols) : this.combat.startSpin(symbols);
+    const started = action === 'reroll' ? this.combat.reroll(symbols) : this.combat.startSpin(symbols, { forced: !!forced });
     if (!started) return;
 
     // Mobile browsers may require a user gesture to resume Web Audio.
