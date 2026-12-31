@@ -37,10 +37,20 @@ test('intro waits for three clicks in the apartment and one in the empty crypt',
     character: library.characters.get('Scel1'), name: 'Костя', casket: library.caskets.get(startingCasket),
   });
   const pauses = apartment.steps.filter(step => step.advanceOnClick);
-  assert.deepEqual(pauses.map(step => step.line.speaker ?? step.line.text), ['Где-то в России...', 'Радио', 'Девочка']);
-  assert.equal(pauses[1].loop[0].motions[0].sprite, 'radio');
+  assert.deepEqual(pauses.map(step => step.line.text), [
+    'Жила-была девочка у мамы. Однажды она осталась одна. И вдруг по радио передают:',
+    'Девочка, девочка, гроб на колёсиках ищет тебя! Прячься.',
+    'Девочка испугалась.',
+  ]);
+  assert.equal(pauses[1].line.speaker, 'Радио');
+  assert.deepEqual(pauses[1].loop[0].motions.map(m => m.sprite), ['radio', 'girl']);
   assert.ok(pauses[2].loop.some(beat => beat.motions.some(motion => motion.sprite === 'girl')));
   assert.ok(apartment.fadeIn && apartment.fadeOut && crypt.fadeIn);
   assert.deepEqual(crypt.steps.filter(step => step.advanceOnClick), [crypt.steps[0]]);
-  assert.equal(crypt.steps[0].line.text, 'В одном старом склепе...');
+  assert.equal(crypt.steps[0].line.text, 'Тем временем в одном старом склепе на краю города…');
+  const arrivals = crypt.steps.find(step => step.motions).motions;
+  assert.deepEqual(arrivals.map(m => m.sprite).sort(), ['casket', 'hero']);
+  const team = crypt.steps.flatMap(step => step.motions ?? []).filter(m => m.x !== undefined).slice(-2);
+  assert.equal((team[0].x + team[1].x) / 2, 192);
+  assert.deepEqual(crypt.steps.at(-1).loop[0].motions.map(m => m.sprite).sort(), ['casket', 'hero']);
 });
