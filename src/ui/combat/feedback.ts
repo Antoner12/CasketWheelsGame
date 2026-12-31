@@ -84,6 +84,7 @@ export async function showHpEffect(player: Fighter, opponent: Fighter, result: S
   await Promise.all([
     result.shieldChange ? showFloat(target, signed(result.shieldChange) + ' SHLD', 'reward', signal)
       : showHpChange(target, result.hpChange, signal),
+    result.shieldChange > 0 && !reducedMotion() && react(target, true, signal),
     attack && !reducedMotion() && (result.action === 'DMG' ? lunge(opponent, -15, signal) : lunge(player, 15, signal)),
   ]);
 }

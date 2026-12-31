@@ -45,6 +45,10 @@ function logText(effect: SpinEffect, compact: boolean): string {
   const face = symbolFaces[action];
   if (cancelled) return `${face.code} ×${multiplier} · Отменено`;
   if (effect.cleanse) return '🧼 ' + impactLabels[effect.cleanse.kind].name;
+  if (action === 'StunHeal') {
+    const gain = effect.shieldChange ? `+${effect.shieldChange} SHLD` : `+${effect.hpChange} HP`;
+    return `💉 Подлечиться ×${multiplier} · ${gain}`;
+  }
   if (impact) return `${impactLabels[impact.kind].name} ×${impact.stacks}`;
   if (reflections) return `${face.code} ×${multiplier} · 🪞 ×${reflections}`;
   if (compact) {
@@ -62,7 +66,7 @@ export function mountCombatView(
   initial: CombatState,
   sprites: CombatSprites,
   faces: SymbolFaces,
-  actions: TurnActions & BattleSettingsActions,
+  actions: TurnActions & BattleSettingsActions & { recoverySound: (shield: boolean) => void },
   info: BattleInfo,
   landscape?: string,
 ) {
@@ -150,6 +154,7 @@ export function mountCombatView(
 
   async function showEffect(effect: SpinEffect, signal: AbortSignal) {
     if (effect.cancelled) return showNotice(arena, 'Отменено', 'tick', signal);
+    if (effect.action === 'StunHeal') actions.recoverySound(effect.shieldChange > 0);
     if (effect.cleanse) {
       const { icon, name } = impactLabels[effect.cleanse.kind];
       await Promise.all([

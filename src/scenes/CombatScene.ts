@@ -131,6 +131,11 @@ export class CombatScene extends Phaser.Scene {
     };
 
     this.view = mountCombatView(host, this.combat.state, sprites, faces, {
+      recoverySound: shield => {
+        if (this.sound instanceof Phaser.Sound.WebAudioSoundManager) {
+          playRecoverySound(this.sound, shield);
+        }
+      },
       spin: () => { void this.roll('spin'); },
       reroll: () => { void this.roll('reroll'); },
       activate: (modifier) => {
@@ -187,6 +192,12 @@ export class CombatScene extends Phaser.Scene {
     const symbols = forced ?? spin(distribution);
     const started = action === 'reroll' ? this.combat.reroll(symbols) : this.combat.startSpin(symbols);
     if (!started) return;
+
+    // Mobile browsers may require a user gesture to resume Web Audio.
+    if (distribution.mode === 'stun' && this.sound instanceof Phaser.Sound.WebAudioSoundManager
+        && this.sound.context.state === 'suspended') {
+      void this.sound.context.resume().catch(() => undefined);
+    }
 
     // Replacing a roll synchronously closes its window and cancels its callbacks.
     this.cancelPlayback();
@@ -245,4 +256,23 @@ export class CombatScene extends Phaser.Scene {
     this.playback = null;
     this.renderCombat();
   }
+}
+
+// Short synthesized cues use Phaser's master volume and mute controls.
+function playRecoverySound(sound: Phaser.Sound.WebAudioSoundManager, shield: boolean) {
+  const { context, destination } = sound;
+  if (context.state !== 'running') return;
+  const now = context.currentTime;
+  const tone = context.createOscillator();
+  const gain = context.createGain();
+  tone.type = shield ? 'triangle' : 'sine';
+  tone.frequency.setValueAtTime(shield ? 1150 : 360, now);
+  tone.frequency.exponentialRampToValueAtTime(shield ? 820 : 720, now + 0.13);
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(0.08, now + 0.009);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+  tone.connect(gain).connect(destination);
+  tone.onended = () => { tone.disconnect(); gain.disconnect(); };
+  tone.start(now);
+  tone.stop(now + 0.27);
 }

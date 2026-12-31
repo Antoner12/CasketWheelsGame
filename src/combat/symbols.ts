@@ -8,9 +8,10 @@ export const slotWeights = {
     ENV: 50,
   },
   stun: {
-    XP: 33,
-    BLD: 33,
-    POWER_ATK: 33,
+    XP: 25,
+    BLD: 25,
+    POWER_ATK: 25,
+    StunHeal: 25,
   },
 } as const;
 

@@ -19,6 +19,7 @@ export const symbolFaces: Record<SlotSymbol, SymbolFace> = {
   ENV: { glyph: '🌐', label: 'Локация', code: 'ENV' },
   XP: { glyph: '🤔', label: 'Обдумать тактику', code: 'XP' },
   BLD: { glyph: '🩸', label: 'Собрать кровь', code: 'BLD' },
+  StunHeal: { glyph: '💉', label: 'Подлечиться', code: 'StunHeal' },
   POWER_ATK: { glyph: '⚔️', label: 'Усиленная атака', code: 'ATK+' },
 };
 

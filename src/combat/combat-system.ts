@@ -1,3 +1,4 @@
+import { grantShield } from './shield.ts';
 import type { DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, withHp, withResources } from './entity.ts';
 import type {
@@ -134,6 +135,7 @@ export interface CombatLocation {
 interface ActionEffect {
   readonly special?: StunAction | ImpactAction;
   readonly hp?: HpEffect;
+  readonly recovery?: number;
   readonly xpGain?: number;
   readonly bldGain?: number;
 }
@@ -578,7 +580,7 @@ export class CombatSystem {
     const impacts = owner ? spendImpact(state.impacts, owner, 'Cancel') : state.impacts;
     const cancelled = impacts !== state.impacts;
     const resolved: ActionEffect = cancelled ? {} : this.resolveAction(state, action);
-    const { hp, special, xpGain = 0, bldGain = 0 } = resolved;
+    const { hp, special, recovery, xpGain = 0, bldGain = 0 } = resolved;
     const result = special ? executeSpecial(state, special, action.multiplier) : undefined;
     let next: CombatState = cancelled ? Object.freeze({ ...state, impacts }) : result?.state ?? state;
     let ignoredDef = false;
@@ -599,6 +601,16 @@ export class CombatSystem {
       targetId = state[hit.recipient].id;
       reflections = hit.reflections;
       shieldChange = next[hit.recipient].shld - state[hit.recipient].shld;
+    }
+    if (recovery) {
+      const { player } = next;
+      const healed = player.currentHp < player.maxHp
+        ? withHp(player, player.currentHp + recovery)
+        : grantShield(player, recovery, 'Подлечиться');
+      targetId = player.id;
+      hpChange = healed.currentHp - player.currentHp;
+      shieldChange = healed.shld - player.shld;
+      next = refreshDynamic(Object.freeze({ ...next, player: healed }));
     }
     if (xpGain || bldGain) {
       const rewarded = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
@@ -621,6 +633,7 @@ export class CombatSystem {
   private resolveAction(state: CombatState, { action, multiplier }: SpinAction): ActionEffect {
     const { player, opponent } = state;
     const stunBonus = state.stunQueue[0]?.slotsMultiplier ?? 1;
+    const stunReward = stunBonus * multiplier;
     switch (action) {
       case 'ATK':
       case 'POWER_ATK': {
@@ -636,10 +649,12 @@ export class CombatSystem {
           : action === 'CASKET' ? this.casketAbility : this.enemyAbility;
         return ability && 'mechanic' in ability ? { special: ability } : {};
       }
+      case 'StunHeal':
+        return { recovery: stunReward };
       case 'XP':
-        return { xpGain: stunBonus * multiplier };
+        return { xpGain: stunReward };
       case 'BLD':
-        return { bldGain: this.rules.bloodPerSymbol * stunBonus * multiplier };
+        return { bldGain: this.rules.bloodPerSymbol * stunReward };
       case 'ENV':
         return {};
     }
