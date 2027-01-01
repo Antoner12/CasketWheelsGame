@@ -133,7 +133,7 @@ export function mountCombatView(
 
   function appendLog(result: SpinResult, historyLength: number) {
     const entry = document.createElement('li');
-    if (!result.effects.length) {
+    if (result.symbols[0] === 'BLANK') {
       const blank = faces[result.symbols[0]];
       entry.textContent = blank.glyph + ' ' + blank.label;
     }
@@ -150,6 +150,7 @@ export function mountCombatView(
       entry.append(part);
       return part;
     });
+    if (!entry.hasChildNodes() && !result.overTime.length) return { entry, parts };
     if (log.children.length === historyLength) log.firstElementChild?.remove();
     log.append(entry);
     emptyLog.hidden = true;
@@ -277,7 +278,8 @@ export function mountCombatView(
           item.className = 'combat-log__active';
           item.textContent = text;
           item.title = frame.events[0].effect.name;
-          entry.append(' · ', item);
+          if (entry.hasChildNodes()) entry.append(' · ');
+          entry.append(item);
           await Promise.all([
             showNotice(arena, text, 'tick', signal),
             showChanges(player, opponent, frame.events, signal),
@@ -289,6 +291,7 @@ export function mountCombatView(
       const positions: number[] = [];
       let start = 0;
       for (const [index, effect] of result.effects.entries()) {
+        if (!effect.echoed) start = result.symbols.indexOf(effect.action, start);
         positions.push(effect.echoed ? positions[index - 1] : start);
         if (!effect.echoed) start += effect.reelCount;
         if (result.applications.some((frame) => frame.group === index)) continue;

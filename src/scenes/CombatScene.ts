@@ -54,7 +54,7 @@ export class CombatScene extends Phaser.Scene {
     this.progress = encounter.progress ?? new PlayerProgress(library);
     const { participants, location, rules } = encounter;
     const initial = encounter.progress ? encounter.progress.prepare(createPlayer(participants.player)) : null;
-    this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules, encounter.shields);
+    this.combat = new CombatSystem({ ...participants.player, ...initial }, participants.opponent, location, rules, encounter.shields, this.progress.deferred);
   }
 
   create() {
@@ -68,9 +68,10 @@ export class CombatScene extends Phaser.Scene {
       const ability = resolveAbility(library, id, caster);
       if (!ability || ('mechanic' in ability && ability.mechanic === 'stun' && caster !== 'player')) return;
       const events = this.combat.castAbility(ability, multiplier);
+      if (!events) return;
       this.renderCombat();
-      if (events && 'mechanic' in ability) this.view.showEdits(events, ability.icon + ' ' + ability.name);
-      else if (events?.length) this.view.showEdits(events);
+      if ('mechanic' in ability) this.view.showEdits(events, ability.icon + ' ' + ability.name);
+      else if (events.length) this.view.showEdits(events);
     };
     const grantResource = (key: 'xp' | 'bld', amount: number) => {
       this.combat.grantResource(key, amount);
@@ -91,7 +92,7 @@ export class CombatScene extends Phaser.Scene {
         restart: (keepStats) => {
           this.cancelPlayback();
           if (!keepStats) return this.scene.start(sceneKeys.setup);
-          this.combat.restart({ keepStats });
+          this.combat.restart({ keepStats, deferred: this.progress.deferred });
           this.view.reset();
           this.beginEncounter();
         },

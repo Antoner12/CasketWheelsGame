@@ -16,6 +16,12 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
   return value;
 }
 
+function resolvePassive(library: Library, card: Card<'characters' | 'enemies'>, caster: 'player' | 'opponent') {
+  if (!card.Passive) return;
+  const ability = resolveAbility(library, card.Passive.Ability, caster)!;
+  return { ability, count: card.Passive.Count };
+}
+
 function effectSource(library: Library, id: string | null) {
   const ability = resolveAbility(library, id);
   if (ability && 'mechanic' in ability) throw Error(`Unsupported effect source: ${id}`);
@@ -36,6 +42,7 @@ export function testBattle(library: Library, characterId = defaults.character, e
   const place = get(library.locations, defaults.location);
   const player = {
     ...combinePlayer(character, casket),
+    passive: resolvePassive(library, character, 'player'),
     characterAbility: resolveAbility(library, character.Ability, 'player'),
     casketAbility: resolveAbility(library, casket.Ability, 'player'),
   } satisfies CombatPlayerInit;
@@ -47,6 +54,7 @@ export function testBattle(library: Library, characterId = defaults.character, e
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,
     xpBounty: enemy.XP_Bounty, bldBounty: enemy.BLD_Bounty,
     maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
+    passive: resolvePassive(library, enemy, 'opponent'),
     secondaryAbility,
   } satisfies CombatOpponentInit;
   const location: CombatLocation = {

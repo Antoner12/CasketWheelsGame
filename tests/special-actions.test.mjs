@@ -180,7 +180,7 @@ test('Ignore_SHLD is opt-in and independent of Ignore_DEF for instant, periodic 
 for (const caster of ['player', 'opponent']) {
   for (const id of ['Cleanse', 'SelfCleanse']) {
     test(id + ' from ' + caster + ' removes only target statuses, restores modifiers and clears stun on enemy only', () => {
-      const b = battle({ def: 10 }, { def: 15 });
+      const b = battle({ def: 10, characterAbility: card('GhostShld') }, { def: 15 });
       const target = id === 'SelfCleanse' ? caster : caster === 'player' ? 'opponent' : 'player';
       const other = target === 'player' ? 'opponent' : 'player';
       b.applyEffectSet([

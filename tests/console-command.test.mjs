@@ -116,7 +116,7 @@ test('Rewind restores applied grants, finite stacks, HP, modes, progress and his
   for (const [id, count] of [['Stun_3', 2], ['LVLUP_LCK', 2], ['GhostShld', 2], ['GraveMiasm', 2], ['Echo', 1]]) {
     p.deferred.add(ability(id), count);
   }
-  const { battle: b, run } = setup(createTestBattle(), p);
+  const { battle: b, run } = setup(createTestBattle('Scel1', 'Dummy', 'Old_casket', p.deferred), p);
   const start = structuredClone(b.state);
   assert.equal(start.player.shld, 6);
   assert.equal(start.player.lck, 6);
@@ -184,7 +184,7 @@ test('DoNothing advances the turn and stun once, preserves attack clocks and doe
   p.deferred.add(ability('AtkBoost'));
   p.deferred.add(ability('Echo'));
   p.deferred.add(ability('Cancel', 'opponent'));
-  const { battle: b, run } = setup(createTestBattle(), p);
+  const { battle: b, run } = setup(createTestBattle('Scel1', 'Dummy', 'Old_casket', p.deferred), p);
   const impacts = b.state.impacts;
   for (const [mode, hp] of [['stun', 6], ['normal', 4]]) {
     assert.equal(b.slotMode, mode);

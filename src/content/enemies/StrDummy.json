@@ -8,6 +8,7 @@
   "DEF": 10,
   "LCK": 5,
   "Sprite": "Enemy_entity2.png",
+  "Passive": {"Ability": "Echo", "Count": 3},
   "Ability": "LifeStrike",
   "Tvor_Name": "Сильным Дамми",
   "Flavor_Text": "Сильный дурашка"

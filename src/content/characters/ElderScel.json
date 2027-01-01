@@ -5,6 +5,7 @@
   "STR": 100,
   "DEF": 50,
   "LCK": 25,
+  "Passive": {"Ability": "Reflection", "Count": 2},
   "Ability": "GhostShld",
   "Sprite": "Elder_Sceleton.png",
   "Special_Name": "Деда Скелета",

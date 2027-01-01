@@ -81,7 +81,8 @@ export function createTurnControls(actions: TurnActions) {
             const count = impacts[role][kind];
             if (!count) continue;
             const { icon, name } = impactLabels[kind];
-            const badge = badgeIcon(icon, count, name + ' · ' + count, kind === 'Cancel');
+            const title = kind === 'AbiSwap' ? 'Кастер · ∞ · Атака и способность меняются шансами' : name + ' · ' + count;
+            const badge = badgeIcon(icon, count, title, kind === 'Cancel');
             (role === 'player' ? tray : enemyTray).append(badge);
           }
         }

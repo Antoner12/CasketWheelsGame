@@ -39,6 +39,7 @@ export function statusText(effect: ActiveEffect) {
 }
 
 export const impactLabels = {
+  AbiSwap: { icon: '↺', name: 'Кастер' },
   Cancel: { icon: '✖', name: 'Отмена' },
   Reflection: { icon: '🪞', name: 'Отражение' },
   Echo: { icon: '📣', name: 'Эхо' },

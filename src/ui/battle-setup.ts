@@ -1,4 +1,6 @@
 import { DeferredShields } from '../combat/deferred';
+import { canReceiveImpact } from '../combat/impacts';
+import type { Passive } from '../combat/combat-system';
 import type { Library } from '../content/library';
 import { defaults, testBattle } from '../encounters/test-battle';
 import { createButton } from './button';
@@ -10,6 +12,13 @@ import { canCast, resolveAbility } from '../content/ability';
 import { createLevelUp } from './level-up';
 import { deferredRows } from './deferred';
 import './battle-setup.css';
+
+function passiveLabel(passive: Passive | undefined, hasAbility: boolean) {
+  if (!passive) return '';
+  const { ability, count } = passive;
+  if ('mechanic' in ability && !canReceiveImpact(ability.mechanic, hasAbility)) return '';
+  return ` · Пассивно — ${ability.icon} ${ability.name} ×${count}`;
+}
 
 interface Actions {
   progress(id: string): PlayerProgress;
@@ -163,10 +172,10 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
       for (const value of values) row.insertCell().textContent = String(value);
     }
     const skill = [equipped.casketAbility?.name, equipped.characterAbility?.name].filter(Boolean).join(' · ') || '—';
-    screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}`;
+    screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}` + passiveLabel(equipped.passive, !!equipped.characterAbility);
     screen.querySelector('.setup-enemy')!.textContent =
       `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}  ·  Награда ${opponent.xpBounty} XP и ${opponent.bldBounty} BLD`;
-    screen.querySelector('.setup-ability')!.textContent = opponent.secondaryAbility?.name ?? 'Без способности';
+    screen.querySelector('.setup-ability')!.textContent = (opponent.secondaryAbility?.name ?? 'Без способности') + passiveLabel(opponent.passive, !!opponent.secondaryAbility);
     screen.querySelector('.setup-level span')!.textContent = `Ур. ${player.level} · ${player.xp} XP`;
     renderQueue();
     levelUp.show(player, false);

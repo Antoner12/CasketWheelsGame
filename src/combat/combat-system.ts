@@ -1,5 +1,6 @@
 import { grantShield } from './shield.ts';
-import type { DeferredShields } from './deferred.ts';
+import type { LibraryAbility } from '../content/ability.ts';
+import { DeferredEffects, type DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, withHp, withResources } from './entity.ts';
 import type {
   CombatEntity,
@@ -10,7 +11,7 @@ import type {
   PlayerStatEdit,
   PrimaryStat,
 } from './entity.ts';
-import { emptyImpacts, grantImpact, impactKinds, impactTarget, opposite, spendImpact, type Cleanse, type Impact } from './impacts.ts';
+import { canReceiveImpact, emptyImpacts, grantImpact, impactKinds, impactTarget, opposite, spendImpact, type Cleanse, type Impact } from './impacts.ts';
 import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
 import { advanceEffects, applyEffects, cleanseEffects, clearEffects, refreshDynamic, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
@@ -114,7 +115,13 @@ export interface ImpactAction {
 
 export type CombatAbility = StunAction | SpecialAction | ImpactAction;
 
+export interface Passive {
+  readonly ability: LibraryAbility;
+  readonly count: number;
+}
+
 export interface CombatPlayerInit extends PlayerEntityInit {
+  readonly passive?: Passive;
   readonly startingImpacts?: Partial<Record<Impact, number>>;
   readonly characterAbility?: CombatAbility;
   readonly casketAbility?: CombatAbility;
@@ -123,6 +130,7 @@ export interface CombatPlayerInit extends PlayerEntityInit {
 export interface CombatOpponentInit extends OpponentEntityInit {
   readonly xpBounty?: number;
   readonly bldBounty?: number;
+  readonly passive?: Passive;
   readonly startingImpacts?: Partial<Record<Impact, number>>;
   readonly secondaryAbility?: SpecialAction | ImpactAction;
 }
@@ -206,6 +214,8 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
 }
 
 export class CombatSystem {
+  private readonly passives: readonly Passive[];
+  private opening: { events: readonly EffectEvent[]; rewind: () => void };
   private readonly initialState: CombatState;
   private readonly xpBounty: number;
   private readonly bldBounty: number;
@@ -226,6 +236,7 @@ export class CombatSystem {
     location: CombatLocation = {},
     rules: Partial<TurnRules> = {},
     shields?: DeferredShields,
+    deferred?: DeferredEffects,
   ) {
     if (player.id === opponent.id) {
       throw new Error('Combat participants must have unique IDs');
@@ -235,6 +246,9 @@ export class CombatSystem {
     if (!Number.isSafeInteger(this.xpBounty) || this.xpBounty < 0) throw new RangeError('Invalid XP bounty');
     this.bldBounty = opponent.bldBounty ?? 0;
     if (!Number.isSafeInteger(this.bldBounty) || this.bldBounty < 0) throw new RangeError('Invalid BLD bounty');
+    this.characterAbility = player.characterAbility;
+    this.enemyAbility = opponent.secondaryAbility;
+    this.passives = [player.passive, opponent.passive].filter(p => p !== undefined);
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
     const stats = initialStats(playerEntity, opponentEntity);
@@ -244,7 +258,7 @@ export class CombatSystem {
         const bonuses = (role === 'player' ? player : opponent).startingImpacts;
         for (const kind of impactKinds) {
           const amount = bonuses?.[kind] ?? 0;
-          if (amount !== 0) impacts = grantImpact(impacts, role, kind, amount);
+          if (amount !== 0 && this.acceptsImpact(role, kind)) impacts = grantImpact(impacts, role, kind, amount);
         }
       }
     }
@@ -265,9 +279,8 @@ export class CombatSystem {
       throw new RangeError('Environmental weight must be a nonnegative integer');
     }
     this.casketAbility = player.casketAbility;
-    this.characterAbility = player.characterAbility;
-    this.enemyAbility = opponent.secondaryAbility;
     this.environmentalEvent = location.onEnvironmental;
+    this.opening = this.openEncounter(deferred);
   }
 
   get state(): CombatState {
@@ -288,7 +301,9 @@ export class CombatSystem {
 
   distributionFor(state: CombatState) {
     const mode = state.stunSpinsRemaining > 0 ? 'stun' : 'normal';
-    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight, !!this.characterAbility);
+    return getSlotDistribution(mode, state.player.lck, state.opponent.lck, this.environmentalWeight, !!this.characterAbility, {
+      player: !!state.impacts.player.AbiSwap, opponent: !!state.impacts.opponent.AbiSwap,
+    });
   }
 
   get turn() {
@@ -327,9 +342,18 @@ export class CombatSystem {
     return true;
   }
 
+  private acceptsImpact(role: CombatRole, kind: Impact | 'stun' | Cleanse) {
+    return canReceiveImpact(kind, !!(role === 'player' ? this.characterAbility : this.enemyAbility));
+  }
+
+  private acceptsAbility(ability: CombatAbility) {
+    return !('caster' in ability) || this.acceptsImpact(ability.caster, ability.mechanic);
+  }
+
   grantSpecial(ability: StunAction | ImpactAction, target: CombatRole, stacks: number): boolean {
     if (!this.turn.canStart || !Number.isSafeInteger(stacks) || stacks < 1) return false;
     if (ability.mechanic === 'Cleanse' || ability.mechanic === 'SelfCleanse') return false;
+    if (!this.acceptsImpact(target, ability.mechanic)) return false;
     if (ability.mechanic === 'stun') {
       if (target !== 'opponent') return false;
       this.currentState = enqueueStun(this.state, { spins: stacks, slotsMultiplier: ability.stunSlotsMultiplier });
@@ -340,6 +364,7 @@ export class CombatSystem {
   }
 
   castAbility(ability: CombatAbility, multiplier: 1 | 2 | 3 = 1) {
+    if (!this.acceptsAbility(ability)) return null;
     return this.castAbilities([{ ability, count: 1 }], multiplier);
   }
 
@@ -350,6 +375,7 @@ export class CombatSystem {
     const events: EffectEvent[] = [];
     for (const { ability, count } of entries) {
       if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('Invalid application count');
+      if (!this.acceptsAbility(ability)) continue;
       for (let i = 0; i < count; i++) {
         if ('effects' in ability) {
           const frame = applyEffects(state, ability.effects(state, multiplier), multiplier);
@@ -405,6 +431,9 @@ export class CombatSystem {
     const effects: SpinEffect[] = [];
     let state = this.state;
     for (const action of resolveSpin(symbols, this.turnState)) {
+      // A casket can supply a skill even to a hero with no personal ability.
+      const source = this.slotAbility(action.action);
+      if (source && !this.acceptsAbility(source)) continue;
       const owner = actor(action.action);
       // Reserve only pre-existing Echo, after Cancel and before any grants or cleanse.
       const hasAction = (action.action !== 'CASKET' || this.casketAbility)
@@ -444,11 +473,18 @@ export class CombatSystem {
     return result;
   }
 
+  private slotAbility(action: SlotSymbol) {
+    switch (action) {
+      case 'ENV': return this.environmentalEvent;
+      case 'ENEMY_ABILITY': return this.enemyAbility;
+      case 'ABI': return this.characterAbility;
+      case 'CASKET': return this.casketAbility;
+    }
+  }
+
   private effectSource(action: SlotSymbol): SpecialAction | undefined {
-    if (action === 'ENV') return this.environmentalEvent;
-    if (action === 'ENEMY_ABILITY' && this.enemyAbility && 'effects' in this.enemyAbility) return this.enemyAbility;
-    if (action === 'ABI' && this.characterAbility && 'effects' in this.characterAbility) return this.characterAbility;
-    if (action === 'CASKET' && this.casketAbility && 'effects' in this.casketAbility) return this.casketAbility;
+    const source = this.slotAbility(action);
+    if (source && 'effects' in source) return source;
   }
 
   escape(): EscapePenalty | null {
@@ -539,14 +575,32 @@ export class CombatSystem {
     return frame.events;
   }
 
-  // The encounter's immutable state already includes all opening grants and casts.
+  // One-shot grants stay in the snapshot. Passives belong to the loadout and
+  // are cast afresh on each attempt, including Rewind.
+  private openEncounter(deferred?: DeferredEffects) {
+    const events = deferred?.activate(this) ?? [];
+    const state = this.state;
+    const turn = this.turnState;
+    return {
+      events: [...events, ...this.applyPassives()],
+      rewind: () => {
+        this.resetTurn(state, turn);
+        this.applyPassives();
+      },
+    };
+  }
+
+  private applyPassives() {
+    const queue = new DeferredEffects();
+    for (const { ability, count } of this.passives) queue.add(ability, count);
+    return queue.activate(this);
+  }
+
   captureStart() {
     if (this.pending || this.history.length || !this.turn.canEditStats) {
       throw new Error('Expected the start of an encounter');
     }
-    const state = this.state;
-    const turn = this.turnState;
-    return () => this.resetTurn(state, turn);
+    return this.opening;
   }
 
   private resetTurn(state: CombatState, turn: TurnState) {
@@ -556,7 +610,7 @@ export class CombatSystem {
     this.recentSpins = Object.freeze([]);
   }
 
-  restart({ keepStats = false }: { keepStats?: boolean } = {}): void {
+  restart({ keepStats = false, deferred }: { keepStats?: boolean; deferred?: DeferredEffects } = {}): void {
     const clean = clearEffects(this.state);
     const { player, opponent } = clean;
     this.resetTurn(keepStats ? Object.freeze({
@@ -566,6 +620,7 @@ export class CombatSystem {
       ...noStun,
       status: 'ongoing',
     }) : this.initialState, initialTurn);
+    this.opening = this.openEncounter(deferred);
   }
 
   private queueRoll(symbols: SpinSymbols, forced = false): void {
@@ -668,8 +723,7 @@ export class CombatSystem {
       case 'ABI':
       case 'ENEMY_ABILITY':
       case 'CASKET': {
-        const ability = action === 'ABI' ? this.characterAbility
-          : action === 'CASKET' ? this.casketAbility : this.enemyAbility;
+        const ability = this.slotAbility(action);
         return ability && 'mechanic' in ability ? { special: ability } : {};
       }
       case 'StunHeal':

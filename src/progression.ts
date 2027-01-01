@@ -28,8 +28,7 @@ export class PlayerProgress {
   }
 
   beginEncounter(battle: CombatSystem) {
-    const events = this.deferred.activate(battle);
-    const restoreBattle = battle.captureStart();
+    const { events, rewind: restoreBattle } = battle.captureStart();
     const gains = { ...this.gains };
     const spent = this.spent;
     this.setExperience(battle.state.player.xp);
@@ -38,8 +37,7 @@ export class PlayerProgress {
       events,
       rewind: () => {
         restoreBattle();
-        // Discard rewards queued by the abandoned attempt. Opening casts are
-        // already represented in the restored battle and must not run again.
+        // Discard rewards queued by the abandoned attempt.
         this.deferred.clear();
         this.gains = { ...gains };
         this.spent = spent;

@@ -86,7 +86,10 @@ export function createSpecialEditor(actions: AbilityActions) {
     card.Type === 'Special' && card.Mechanic !== 'SelfCleanse' && card.Mechanic !== 'Cleanse');
   for (const card of specials) effect.add(new Option(card.Icon + ' ' + card.Name, card.ID));
   function refresh() {
-    const stun = specials[effect.selectedIndex]?.Mechanic === 'stun';
+    const mechanic = specials[effect.selectedIndex]?.Mechanic;
+    const stun = mechanic === 'stun';
+    count.readOnly = mechanic === 'AbiSwap';
+    if (count.readOnly) count.value = '1';
     recipient.options[1].disabled = stun;
     if (stun) recipient.value = 'opponent';
   }

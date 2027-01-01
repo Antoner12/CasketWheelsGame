@@ -128,7 +128,7 @@ test('a newly discovered casket changes the sprite, stats and caster of the same
   const alt = { ...files['caskets/Old_casket.json'], ID: 'Other', Sprite: 'Other.png',
     STR: 3, DEF: 4, LCK: 5, Ability: 'GraveMiasm' };
   const cards = loadLibrary({ ...files, 'caskets/other.json': alt,
-    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Ability: 'GraveMiasm' } });
+    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Passive: null, Ability: 'GraveMiasm' } });
   const { participants, sprites, location } = testBattle(cards, 'Scel1', 'StrDummy', 'Other');
   const b = new CombatSystem(participants.player, participants.opponent, location);
   const p = b.state.player;

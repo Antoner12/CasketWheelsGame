@@ -24,6 +24,7 @@ export function getSlotDistribution(
   enemyLuck: number,
   environmentalWeight: number = slotWeights.normal.ENV,
   hasCharacterAbility = false,
+  swap?: { player: boolean; opponent: boolean },
 ): SlotDistribution {
   const effectiveLuck = playerLuck - enemyLuck;
   const normal = slotWeights.normal;
@@ -40,13 +41,25 @@ export function getSlotDistribution(
     ENV: environmentalWeight,
   };
 
+  // Preserve the intervals of the original draw. Only their outcomes change.
+  const outcomes: Partial<Record<PoolSymbol, PoolSymbol>> = {};
+  if (mode === 'normal') {
+    if (swap?.player && hasCharacterAbility) {
+      outcomes.ATK = 'ABI';
+      outcomes.ABI = 'ATK';
+    }
+    if (swap?.opponent) {
+      outcomes.DMG = 'ENEMY_ABILITY';
+      outcomes.ENEMY_ABILITY = 'DMG';
+    }
+  }
   const weightedSymbols = Object.entries(weights) as [PoolSymbol, number][];
   const totalWeight = weightedSymbols.reduce((sum, [, weight]) => sum + weight, 0);
   return {
     mode,
     effectiveLuck,
     totalWeight,
-    entries: weightedSymbols.map(([symbol, weight]) => ({ symbol, weight, probability: weight / totalWeight })),
+    entries: weightedSymbols.map(([symbol, weight]) => ({ symbol: outcomes[symbol] ?? symbol, weight, probability: weight / totalWeight })),
   };
 }
 

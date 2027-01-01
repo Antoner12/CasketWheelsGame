@@ -72,7 +72,7 @@ function ability(data: Row) {
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
     const Mechanic = choice(data, 'Mechanic', ['stun', ...impactKinds, ...cleanseKinds]);
-    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse') && flag(data, 'Combo')) throw Error('Combo');
+    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse' || Mechanic === 'AbiSwap') && flag(data, 'Combo')) throw Error('Combo');
     if (Mechanic !== 'stun') return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
     return {
       Icon, Type, Combo: flag(data, 'Combo'), Mechanic,
@@ -87,10 +87,16 @@ function base(data: Row) {
   return { Sprite: sprite(data), Ability: optional(data, 'Ability'), Flavor_Text: text(data, 'Flavor_Text') };
 }
 
+function passive(data: Row) {
+  if (data.Passive == null) return null;
+  const entry = row(data.Passive);
+  return Object.freeze({ Ability: text(entry, 'Ability'), Count: integer(entry, 'Count', 1) });
+}
+
 const parsers = {
   abilities: ability,
   characters: (d: Row) => ({
-    ...base(d), Type: text(d, 'Type'), Special_Name: text(d, 'Special_Name'),
+    ...base(d), Passive: passive(d), Type: text(d, 'Type'), Special_Name: text(d, 'Special_Name'),
     STR: integer(d, 'STR', 1, MAX_STRENGTH), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
   caskets: (d: Row) => ({
@@ -98,7 +104,7 @@ const parsers = {
     STR: integer(d, 'STR'), DEF: integer(d, 'DEF'), LCK: integer(d, 'LCK'),
   }),
   enemies: (d: Row) => ({
-    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
+    ...base(d), Passive: passive(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
     BLD_Bounty: integer(d, 'BLD_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
     ATK: integer(d, 'ATK', 0), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
@@ -146,20 +152,24 @@ export function loadLibrary(files: Record<string, unknown>): Library {
   }
   for (const kind of ['characters', 'caskets', 'enemies', 'locations', 'items'] as const) {
     for (const entry of library[kind].values()) {
-      if (!entry.Ability) continue;
-      const source = library.abilities.get(entry.Ability);
-      if (!source) throw Error(`${entry.ID} — unknown ability ${entry.Ability}`);
-      if (kind === 'items') continue;
-      if (source.Type === 'Special' && kind === 'locations') throw Error(`${entry.ID} — location has no caster`);
-      if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
-      if (source.Type === 'SMP') for (const e of source.Effects) {
-        if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
-        const caster = kind === 'locations' ? undefined : kind === 'enemies' ? 'opponent' : 'player';
-        if (!supportsValue(e.Value, caster, resolveTarget(caster ?? 'player', e.Target))) {
-          throw Error(`${entry.ID} — unavailable Value source`);
+      const ids = [entry.Ability];
+      if ('Passive' in entry && entry.Passive) ids.push(entry.Passive.Ability);
+      for (const id of ids) {
+        if (!id) continue;
+        const source = library.abilities.get(id);
+        if (!source) throw Error(`${entry.ID} — unknown ability ${id}`);
+        if (kind === 'items') continue;
+        if (source.Type === 'Special' && kind === 'locations') throw Error(`${entry.ID} — location has no caster`);
+        if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
+        if (source.Type === 'SMP') for (const e of source.Effects) {
+          if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
+          const caster = kind === 'locations' ? undefined : kind === 'enemies' ? 'opponent' : 'player';
+          if (!supportsValue(e.Value, caster, resolveTarget(caster ?? 'player', e.Target))) {
+            throw Error(`${entry.ID} — unavailable Value source`);
+          }
+          const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';
+          if (!playerOnly && ['XP', 'BLD'].includes(e.Parameter)) throw Error(`${entry.ID} — ${e.Parameter}`);
         }
-        const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';
-        if (!playerOnly && ['XP', 'BLD'].includes(e.Parameter)) throw Error(`${entry.ID} — ${e.Parameter}`);
       }
     }
   }
