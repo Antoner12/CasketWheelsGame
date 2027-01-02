@@ -1,0 +1,10 @@
+{
+  "Name": "Ржавая лопата",
+  "ID": "RustyShovelWeapon",
+  "Category": "Оружие",
+  "Stat": "ATK",
+  "Stat_gain": 1,
+  "Sprite": "RustyShovelWeapon.png",
+  "Ability": null,
+  "Flavor_Text": "Оружие даёт +Атаку"
+}

@@ -144,3 +144,18 @@ body:has(.battle-window[open]) { overflow: hidden; }
   .battle-menu { gap: 4px; }
   .combat-screen .battle-icon { width: 40px; height: 40px; min-height: 40px; }
 }
+
+.battle-console details {
+  margin-top: 12px;
+  text-align: left;
+  font-size: .88rem;
+}
+.battle-console summary { cursor: pointer; font-weight: 700; }
+.battle-console dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 12px;
+  margin-bottom: 0;
+}
+.battle-console dt { font-weight: 700; }
+.battle-console dd { margin: 0; }

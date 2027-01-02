@@ -5,6 +5,7 @@
   "STR": 2,
   "DEF": 1,
   "LCK": 0,
+  "Passive": null,
   "Ability": null,
   "Sprite": "Sceleton.png",
   "Special_Name": "Скелета",

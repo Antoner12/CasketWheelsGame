@@ -5,6 +5,7 @@
   "STR": 2,
   "DEF": 0,
   "LCK": 1,
+  "Passive": null,
   "Ability": null,
   "Sprite": "Imp1.png",
   "Special_Name": "Черта",

@@ -1,0 +1,8 @@
+{
+  "ID": "AbiSwap",
+  "Name": "Кастер",
+  "Type": "Special",
+  "Mechanic": "AbiSwap",
+  "Combo": false,
+  "Icon": "↺"
+}

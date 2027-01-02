@@ -8,9 +8,10 @@ export const slotWeights = {
     ENV: 50,
   },
   stun: {
-    XP: 33,
-    BLD: 33,
-    POWER_ATK: 33,
+    XP: 25,
+    BLD: 25,
+    POWER_ATK: 25,
+    StunHeal: 25,
   },
 } as const;
 
@@ -20,7 +21,13 @@ export const luckConfig = {
 } as const;
 
 export type SlotMode = keyof typeof slotWeights;
-export type SlotSymbol = keyof typeof slotWeights.normal | keyof typeof slotWeights.stun;
+// Forced-only symbols never participate in a weighted draw.
+export const forcedSlots = {
+  BLANK: { glyph: '😶', label: 'Пустышка', code: 'BLANK' },
+} as const;
+
+export type PoolSymbol = keyof typeof slotWeights.normal | keyof typeof slotWeights.stun;
+export type SlotSymbol = PoolSymbol | keyof typeof forcedSlots;
 export type SpinSymbols = readonly [SlotSymbol, SlotSymbol, SlotSymbol];
 export type ReelCount = 1 | 2 | 3;
 

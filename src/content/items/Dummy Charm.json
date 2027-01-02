@@ -1,6 +1,6 @@
 {
   "ID": "Dummy Charm",
-  "Name": "Амулет удачи",
+  "Name": "Тестовый Амулет Удачи",
   "Category": "Амулет",
   "Stat": "LCK",
   "Stat_gain": 5,

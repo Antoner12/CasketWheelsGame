@@ -19,8 +19,9 @@ function play(battle, action, modifiers = []) {
 }
 
 test('every configured PNG exists with the exact spelling and case', () => {
-  for (const kind of ['characters', 'caskets', 'locations', 'enemies', 'items']) {
-    const names = readdirSync(new URL('../public/assets/' + kind + '/', import.meta.url));
+  for (const kind of ['characters', 'caskets', 'locations', 'enemies', 'items', 'trinkets']) {
+    const directory = kind === 'trinkets' ? 'items' : kind;
+    const names = readdirSync(new URL('../public/assets/' + directory + '/', import.meta.url));
     for (const { Sprite } of library[kind].values()) {
       if (Sprite) assert.ok(names.includes(Sprite), kind + '/' + Sprite);
     }
@@ -128,7 +129,7 @@ test('a newly discovered casket changes the sprite, stats and caster of the same
   const alt = { ...files['caskets/Old_casket.json'], ID: 'Other', Sprite: 'Other.png',
     STR: 3, DEF: 4, LCK: 5, Ability: 'GraveMiasm' };
   const cards = loadLibrary({ ...files, 'caskets/other.json': alt,
-    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Ability: 'GraveMiasm' } });
+    'enemies/StrDummy.json': { ...files['enemies/StrDummy.json'], Passive: null, Ability: 'GraveMiasm' } });
   const { participants, sprites, location } = testBattle(cards, 'Scel1', 'StrDummy', 'Other');
   const b = new CombatSystem(participants.player, participants.opponent, location);
   const p = b.state.player;

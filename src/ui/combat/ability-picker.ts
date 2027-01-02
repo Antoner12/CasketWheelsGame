@@ -35,6 +35,7 @@ export function createAbilityPicker(actions: AbilityActions) {
   const buttons = actions.abilities.map(card => {
     const button = document.createElement('button');
     button.type = 'button';
+    if (card.Description) button.title = card.Description;
     button.textContent = card.Icon + ' ' + card.Name;
     button.onclick = () => { selected = card; refresh(); };
     list.append(button);
@@ -82,11 +83,15 @@ export function createSpecialEditor(actions: AbilityActions) {
   const recipient = form.querySelector<HTMLSelectElement>('[name="recipient"]')!;
   const count = form.querySelector('input')!;
   count.max = String(Number.MAX_SAFE_INTEGER);
-  const specials = actions.abilities.filter(card =>
-    card.Type === 'Special' && card.Mechanic !== 'SelfCleanse' && card.Mechanic !== 'Cleanse');
+  const specials = actions.abilities
+    .filter(card => card.Type === 'Special')
+    .filter(card => card.Mechanic !== 'SelfCleanse' && card.Mechanic !== 'Cleanse');
   for (const card of specials) effect.add(new Option(card.Icon + ' ' + card.Name, card.ID));
   function refresh() {
-    const stun = specials[effect.selectedIndex]?.Mechanic === 'stun';
+    const mechanic = specials[effect.selectedIndex]?.Mechanic;
+    const stun = mechanic === 'stun';
+    count.readOnly = mechanic === 'AbiSwap';
+    if (count.readOnly) count.value = '1';
     recipient.options[1].disabled = stun;
     if (stun) recipient.value = 'opponent';
   }
@@ -113,6 +118,7 @@ export function createSpecialEditor(actions: AbilityActions) {
           const count = state.impacts[role][kind];
           if (count) statuses.push(impactLabels[kind].name + ' ×' + count);
         }
+        if (state.impacts[role].debugUnkillable) statuses.push('Бессмертие ∞ (дебаггер)');
         if (statuses.length) lines.push(state[role].name + ' · ' + statuses.join(', '));
       }
       const text = lines.join('\n');

@@ -1,3 +1,4 @@
+import { categories, equipmentSlots, trinketSlots } from '../combat/inventory.ts';
 import { cleanseKinds, impactKinds } from '../combat/impacts.ts';
 import type { Attribute } from '../combat/battle-stats.ts';
 import { parseValue, supportsValue } from '../combat/effect-value.ts';
@@ -69,28 +70,35 @@ function effect(input: unknown) {
 
 function ability(data: Row) {
   const Icon = text(data, 'Icon');
+  const description: { Description?: string } = 'Description' in data ? { Description: text(data, 'Description') } : {};
   const Type = choice(data, 'Type', ['Special', 'SMP']);
   if (Type === 'Special') {
     const Mechanic = choice(data, 'Mechanic', ['stun', ...impactKinds, ...cleanseKinds]);
-    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse') && flag(data, 'Combo')) throw Error('Combo');
-    if (Mechanic !== 'stun') return { Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
+    if ((Mechanic === 'SelfCleanse' || Mechanic === 'Cleanse' || Mechanic === 'AbiSwap') && flag(data, 'Combo')) throw Error('Combo');
+    if (Mechanic !== 'stun') return { ...description, Icon, Type, Combo: flag(data, 'Combo'), Mechanic };
     return {
-      Icon, Type, Combo: flag(data, 'Combo'), Mechanic,
+      ...description, Icon, Type, Combo: flag(data, 'Combo'), Mechanic,
       Duration: integer(data, 'Duration', 1), StunSlotsMultiplier: integer(data, 'StunSlotsMultiplier', 1),
     };
   }
   if (!Array.isArray(data.Effects) || !data.Effects.length) throw Error('Effects');
-  return { Icon, Type, Effects: data.Effects.map(effect) };
+  return { ...description, Icon, Type, Effects: data.Effects.map(effect) };
 }
 
 function base(data: Row) {
   return { Sprite: sprite(data), Ability: optional(data, 'Ability'), Flavor_Text: text(data, 'Flavor_Text') };
 }
 
+function passive(data: Row) {
+  if (data.Passive == null) return null;
+  const entry = row(data.Passive);
+  return Object.freeze({ Ability: text(entry, 'Ability'), Count: integer(entry, 'Count', 1) });
+}
+
 const parsers = {
   abilities: ability,
   characters: (d: Row) => ({
-    ...base(d), Type: text(d, 'Type'), Special_Name: text(d, 'Special_Name'),
+    ...base(d), Passive: passive(d), Type: text(d, 'Type'), Special_Name: text(d, 'Special_Name'),
     STR: integer(d, 'STR', 1, MAX_STRENGTH), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
   caskets: (d: Row) => ({
@@ -98,16 +106,21 @@ const parsers = {
     STR: integer(d, 'STR'), DEF: integer(d, 'DEF'), LCK: integer(d, 'LCK'),
   }),
   enemies: (d: Row) => ({
-    ...base(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
-    BLD_Bounty: integer(d, 'BLD_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
+    ...base(d), Passive: passive(d), Tvor_Name: text(d, 'Tvor_Name'), XP_Bounty: integer(d, 'XP_Bounty', 0),
+    Bld_Bounty: integer(d, 'Bld_Bounty' in d ? 'Bld_Bounty' : 'BLD_Bounty', 0), Max_HP: integer(d, 'Max_HP', 1),
     ATK: integer(d, 'ATK', 0), DEF: integer(d, 'DEF', 0), LCK: integer(d, 'LCK'),
   }),
   locations: (d: Row) => ({
     Sprite: sprite(d), Ability: optional(d, 'Ability'), Music: optional(d, 'Music'),
     Environmental_Weight: integer(d, 'Environmental_Weight', 0),
   }),
+  trinkets: (d: Row) => ({
+    Category: choice(d, 'Category', trinketSlots.map(slot => categories[slot])),
+    Effect: text(d, 'Effect'), Ability: text(d, 'Ability'), Sprite: sprite(d), Flavor_Text: text(d, 'Flavor_Text'),
+  }),
   items: (d: Row) => ({
-    Category: text(d, 'Category'), Stat: choice(d, 'Stat', Object.keys(parameters) as (keyof typeof parameters)[]),
+    Category: choice(d, 'Category', equipmentSlots.map(slot => categories[slot])),
+    Stat: choice(d, 'Stat', ['DEF', 'ATK', 'LCK'] as const),
     Stat_gain: integer(d, 'Stat_gain'), Sprite: d.Sprite === null ? null : sprite(d),
     Ability: optional(d, 'Ability'), Flavor_Text: text(d, 'Flavor_Text'),
   }),
@@ -140,26 +153,31 @@ export function loadLibrary(files: Record<string, unknown>): Library {
     enemies: cards('enemies', parsers.enemies),
     locations: cards('locations', parsers.locations),
     items: cards('items', parsers.items),
+    trinkets: cards('trinkets', parsers.trinkets),
   };
   for (const id of library.characters.keys()) {
     if (library.enemies.has(id)) throw Error('Duplicate participant ID ' + id);
   }
-  for (const kind of ['characters', 'caskets', 'enemies', 'locations', 'items'] as const) {
+  for (const kind of ['characters', 'caskets', 'enemies', 'locations', 'items', 'trinkets'] as const) {
     for (const entry of library[kind].values()) {
-      if (!entry.Ability) continue;
-      const source = library.abilities.get(entry.Ability);
-      if (!source) throw Error(`${entry.ID} — unknown ability ${entry.Ability}`);
-      if (kind === 'items') continue;
-      if (source.Type === 'Special' && kind === 'locations') throw Error(`${entry.ID} — location has no caster`);
-      if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
-      if (source.Type === 'SMP') for (const e of source.Effects) {
-        if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
-        const caster = kind === 'locations' ? undefined : kind === 'enemies' ? 'opponent' : 'player';
-        if (!supportsValue(e.Value, caster, resolveTarget(caster ?? 'player', e.Target))) {
-          throw Error(`${entry.ID} — unavailable Value source`);
+      const ids = [entry.Ability];
+      if ('Passive' in entry && entry.Passive) ids.push(entry.Passive.Ability);
+      for (const id of ids) {
+        if (!id) continue;
+        const source = library.abilities.get(id);
+        if (!source) throw Error(`${entry.ID} — unknown ability ${id}`);
+        if (kind === 'items') continue;
+        if (source.Type === 'Special' && kind === 'locations') throw Error(`${entry.ID} — location has no caster`);
+        if (source.Type === 'Special' && source.Mechanic === 'stun' && kind === 'enemies') throw Error(`${entry.ID} — stun requires a casket or character`);
+        if (source.Type === 'SMP') for (const e of source.Effects) {
+          if (kind === 'locations' && e.Target !== 'both') throw Error(`${entry.ID} — location has no caster`);
+          const caster = kind === 'locations' ? undefined : kind === 'enemies' ? 'opponent' : 'player';
+          if (!supportsValue(e.Value, caster, resolveTarget(caster ?? 'player', e.Target))) {
+            throw Error(`${entry.ID} — unavailable Value source`);
+          }
+          const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';
+          if (!playerOnly && ['XP', 'BLD'].includes(e.Parameter)) throw Error(`${entry.ID} — ${e.Parameter}`);
         }
-        const playerOnly = kind === 'enemies' ? e.Target === 'opponent' : e.Target === 'self';
-        if (!playerOnly && ['XP', 'BLD'].includes(e.Parameter)) throw Error(`${entry.ID} — ${e.Parameter}`);
       }
     }
   }

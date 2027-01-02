@@ -1,3 +1,4 @@
+import { RewardDebugScene } from './scenes/RewardDebugScene';
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import { lcdPalette, menuBackground } from './config';
@@ -31,7 +32,7 @@ new Phaser.Game({
   parent: canvasHost,
   backgroundColor: lcdPalette.light,
   scale: { mode: Phaser.Scale.RESIZE },
-  scene: [MainMenuScene, CharacterSelectScene, StoryScene, DebugMenuScene, BattleSetupScene, CombatScene],
+  scene: [MainMenuScene, CharacterSelectScene, StoryScene, DebugMenuScene, BattleSetupScene, CombatScene, RewardDebugScene],
   callbacks: {
     postBoot(game) {
       // The shell can resize when browser chrome or menu content changes.

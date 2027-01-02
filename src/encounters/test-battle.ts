@@ -1,5 +1,5 @@
 import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../combat/combat-system.ts';
-import { resolveAbility } from '../content/ability.ts';
+import { inventoryCatalog, resolveAbility } from '../content/ability.ts';
 import { createPlayer } from '../combat/entity.ts';
 import type { Card, Library } from '../content/library.ts';
 import { startingCasket } from '../session.ts';
@@ -14,6 +14,12 @@ function get<T>(entries: ReadonlyMap<string, T>, id: string): T {
   const value = entries.get(id);
   if (!value) throw Error(`Missing content ID: ${id}`);
   return value;
+}
+
+function resolvePassive(library: Library, card: Card<'characters' | 'enemies'>, caster: 'player' | 'opponent') {
+  if (!card.Passive) return;
+  const ability = resolveAbility(library, card.Passive.Ability, caster)!;
+  return { ability, count: card.Passive.Count };
 }
 
 function effectSource(library: Library, id: string | null) {
@@ -36,6 +42,8 @@ export function testBattle(library: Library, characterId = defaults.character, e
   const place = get(library.locations, defaults.location);
   const player = {
     ...combinePlayer(character, casket),
+    catalog: inventoryCatalog(library),
+    passive: resolvePassive(library, character, 'player'),
     characterAbility: resolveAbility(library, character.Ability, 'player'),
     casketAbility: resolveAbility(library, casket.Ability, 'player'),
   } satisfies CombatPlayerInit;
@@ -45,8 +53,9 @@ export function testBattle(library: Library, characterId = defaults.character, e
   }
   const opponent = {
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,
-    xpBounty: enemy.XP_Bounty, bldBounty: enemy.BLD_Bounty,
+    xpBounty: enemy.XP_Bounty, bldBounty: enemy.Bld_Bounty,
     maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
+    passive: resolvePassive(library, enemy, 'opponent'),
     secondaryAbility,
   } satisfies CombatOpponentInit;
   const location: CombatLocation = {

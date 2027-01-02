@@ -18,7 +18,7 @@ const modifiers = {
   frenzy: { name: 'Ярость', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 
-function createModifier(key: Modifier, actions: TurnActions) {
+function createModifier(key: Modifier, actions: Omit<TurnActions, 'escape'>) {
   const { name, icon, description } = modifiers[key];
   const button = createButton({ label: '', onPress: () => actions.activate(key) });
   button.classList.add('modifier-button');
@@ -49,7 +49,7 @@ function createModifier(key: Modifier, actions: TurnActions) {
   };
 }
 
-export function createTurnControls(actions: TurnActions) {
+export function createTurnControls(actions: Omit<TurnActions, 'escape'>) {
   const tray = document.createElement('div');
   tray.className = 'modifier-tray';
   tray.setAttribute('role', 'group');
@@ -70,8 +70,10 @@ export function createTurnControls(actions: TurnActions) {
   spin.classList.add('spin-button');
   return {
     tray, enemyTray, abilities, spin,
-    render(turn: TurnInfo, { status, activeEffects, impacts }: CombatState) {
-      if (displayed !== activeEffects || shownImpacts !== impacts) {
+    render(turn: TurnInfo, state?: CombatState) {
+      const status = state?.status;
+      if (state && (displayed !== state.activeEffects || shownImpacts !== state.impacts)) {
+        const { activeEffects, impacts } = state;
         shownImpacts = impacts;
         displayed = activeEffects;
         tray.replaceChildren(wager.badge, frenzy.badge);
@@ -79,9 +81,17 @@ export function createTurnControls(actions: TurnActions) {
         for (const role of ['player', 'opponent'] as const) {
           for (const kind of impactKinds) {
             const count = impacts[role][kind];
-            if (!count) continue;
+            const unlimited = kind === 'Unkillable' && impacts[role].debugUnkillable;
+            if (!count && !unlimited) continue;
             const { icon, name } = impactLabels[kind];
-            const badge = badgeIcon(icon, count, name + ' · ' + count, kind === 'Cancel');
+            let title = name + ' · ' + count;
+            if (kind === 'AbiSwap') title = 'Кастер · ∞ · Атака и способность меняются шансами';
+            if (kind === 'Unkillable') {
+              title = name + (count ? ' · ' + count : '') + '\nПри летальном снижении HP оставляет 1 HP.';
+              if (unlimited) title += '\nДебаггер · без расхода стаков';
+            }
+            const amount = unlimited ? (count ? count + '+∞' : '') : count;
+            const badge = badgeIcon(icon, amount, title, kind === 'Cancel');
             (role === 'player' ? tray : enemyTray).append(badge);
           }
         }
@@ -94,7 +104,7 @@ export function createTurnControls(actions: TurnActions) {
       const isReroll = turn.phase === 'spinning' || turn.phase === 'awaiting'
         || (turn.phase === 'applying' && status !== 'escape');
       spin.onclick = isReroll ? actions.reroll : actions.spin;
-      spin.textContent = turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
+      spin.textContent = turn.phase === 'usingItem' ? 'Предмет' : turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
       spin.disabled = isReroll ? turn.reroll.status !== 'available' : !turn.canStart;
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);

@@ -1,0 +1,10 @@
+{
+  "Name": "Цветок с венка",
+  "ID": "FlowerCharm",
+  "Category": "Амулет",
+  "Stat": "LCK",
+  "Stat_gain": 1,
+  "Sprite": "FlowerCharm.png",
+  "Ability": null,
+  "Flavor_Text": "Амулет даёт всё, что хочешь"
+}

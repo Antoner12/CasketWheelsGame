@@ -1,0 +1,9 @@
+{
+  "Name": "Бутылка водки",
+  "ID": "VodkaBottleTrinket",
+  "Category": "Выживание",
+  "Effect": "Накладывает на себя 3 ед. щита",
+  "Ability": "GhostShld",
+  "Sprite": "VodkaBottleTrinket.png",
+  "Flavor_Text": "Станет полегче"
+}

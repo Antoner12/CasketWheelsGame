@@ -1,10 +1,11 @@
 import { wagerDescription } from './turn-controls';
 import { createButton } from '../button';
-import { commandLimit, isDebuggerCommand } from './console-command';
+import { commandLimit, commands, parseCommand, type BattleCommand } from './console-command';
 import { reducedMotion } from './animation';
 
 export interface BattleSettingsActions {
-  toggleDebugger: () => void;
+  canExecute: (command: BattleCommand) => boolean;
+  execute: Record<BattleCommand, () => void>;
   mainMenu: () => void;
 }
 
@@ -52,7 +53,16 @@ export function createBattleSettings(
       <div>
         <button type="button" class="menu-button battle-icon" aria-label="Закрыть консоль">×</button>
         <button type="submit" class="menu-button battle-icon" aria-label="Выполнить команду">✓</button>
-      </div>`;
+      </div>
+      <details><summary>Команды</summary><dl></dl></details>`;
+    const list = form.querySelector('dl')!;
+    for (const [name, description] of Object.entries(commands)) {
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = name;
+      detail.textContent = description;
+      list.append(term, detail);
+    }
     const input = form.querySelector('input')!;
     input.maxLength = commandLimit;
     const [cancel, submit] = form.querySelectorAll('button');
@@ -60,14 +70,15 @@ export function createBattleSettings(
     cancel.onclick = back;
     form.onsubmit = event => {
       event.preventDefault();
-      if (!isDebuggerCommand(input.value)) {
+      const command = parseCommand(input.value);
+      if (!command || !actions.canExecute(command)) {
         const pressed = reducedMotion() ? { opacity: 0.55 } : { transform: 'translateY(3px)', boxShadow: 'none' };
         submit.animate([{}, pressed, {}], { duration: 200 });
         input.focus();
         return;
       }
       dialog.close();
-      actions.toggleDebugger();
+      actions.execute[command]();
     };
     show('Консоль', form, input, back);
   }

@@ -1,3 +1,4 @@
+import type { InventoryCatalog } from '../combat/inventory.ts';
 import type { ImpactAction, StunAction, SpecialAction } from '../combat/combat-system.ts';
 import { supportsValue } from '../combat/effect-value.ts';
 import { resolveTarget } from '../combat/over-time.ts';
@@ -40,4 +41,16 @@ export function resolveAbility(library: Library, id: string | null, caster?: Com
       infinite: e.Infinite, restore: e.Restore, ignoreDef: e.Ignore_DEF, ignoreShld: e.Ignore_SHLD,
     })),
   };
+}
+
+// Resolve the source once for this encounter. The player's inventory contains only IDs.
+export function inventoryCatalog(library: Library): InventoryCatalog {
+  const trinkets = new Map([...library.trinkets].map(([id, card]) => {
+    const source = resolveAbility(library, card.Ability, 'player')!;
+    const ability = 'effects' in source ? {
+      ...source, effects: () => source.effects().map(effect => ({ ...effect, name: card.Name })),
+    } : source;
+    return [id, Object.freeze({ ...card, ability })] as const;
+  }));
+  return { items: library.items, trinkets };
 }

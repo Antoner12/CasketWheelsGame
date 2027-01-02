@@ -1,8 +1,8 @@
 import { luckConfig, slotWeights } from './symbols.ts';
-import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
+import type { SlotMode, PoolSymbol } from './symbols.ts';
 
 export interface SlotChance {
-  readonly symbol: SlotSymbol;
+  readonly symbol: PoolSymbol;
   readonly weight: number;
   readonly probability: number;
 }
@@ -24,6 +24,7 @@ export function getSlotDistribution(
   enemyLuck: number,
   environmentalWeight: number = slotWeights.normal.ENV,
   hasCharacterAbility = false,
+  swap?: { player: boolean; opponent: boolean },
 ): SlotDistribution {
   const effectiveLuck = playerLuck - enemyLuck;
   const normal = slotWeights.normal;
@@ -40,17 +41,38 @@ export function getSlotDistribution(
     ENV: environmentalWeight,
   };
 
-  const weightedSymbols = Object.entries(weights) as [SlotSymbol, number][];
+  // Preserve the intervals of the original draw. Only their outcomes change.
+  const outcomes: Partial<Record<PoolSymbol, PoolSymbol>> = {};
+  if (mode === 'normal') {
+    if (swap?.player && hasCharacterAbility) {
+      outcomes.ATK = 'ABI';
+      outcomes.ABI = 'ATK';
+    }
+    if (swap?.opponent) {
+      outcomes.DMG = 'ENEMY_ABILITY';
+      outcomes.ENEMY_ABILITY = 'DMG';
+    }
+  }
+  const weightedSymbols = Object.entries(weights) as [PoolSymbol, number][];
   const totalWeight = weightedSymbols.reduce((sum, [, weight]) => sum + weight, 0);
   return {
     mode,
     effectiveLuck,
     totalWeight,
-    entries: weightedSymbols.map(([symbol, weight]) => ({ symbol, weight, probability: weight / totalWeight })),
+    entries: weightedSymbols.map(([symbol, weight]) => ({ symbol: outcomes[symbol] ?? symbol, weight, probability: weight / totalWeight })),
   };
 }
 
-function drawSymbol(distribution: SlotDistribution, random: () => number): SlotSymbol {
+interface WeightedPool<T> {
+  readonly totalWeight: number;
+  readonly entries: readonly { symbol: T; weight: number }[];
+}
+
+export function weightedPool<T extends { symbol: string; weight: number }>(entries: readonly T[]) {
+  return { entries, totalWeight: entries.reduce((sum, item) => sum + item.weight, 0) };
+}
+
+export function drawSymbol<T>(distribution: WeightedPool<T>, random: () => number): T {
   const sample = random();
   if (!(sample >= 0 && sample < 1)) {
     throw new RangeError('Random sample must be in [0, 1)');
@@ -65,6 +87,6 @@ function drawSymbol(distribution: SlotDistribution, random: () => number): SlotS
   throw new RangeError('Slot distribution must cover [0, 1)');
 }
 
-export function spin(distribution: SlotDistribution, random: () => number = Math.random): SpinSymbols {
+export function spin<T>(distribution: WeightedPool<T>, random: () => number = Math.random): readonly [T, T, T] {
   return [drawSymbol(distribution, random), drawSymbol(distribution, random), drawSymbol(distribution, random)];
 }

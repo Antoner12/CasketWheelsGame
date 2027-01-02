@@ -1,0 +1,9 @@
+{
+  "ID": "Unkillable",
+  "Name": "Бессмертие",
+  "Type": "Special",
+  "Mechanic": "Unkillable",
+  "Combo": true,
+  "Icon": "∞",
+  "Description": "При летальном снижении HP оставляет носителю 1 HP и расходует один стак Бессмертия."
+}

@@ -26,6 +26,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
   const battle = createTestBattle();
   assert.deepEqual(battle.state, {
     player: {
+      inventory: { armor: null, weapon: null, charm: null, attack: null, survival: null, misc: null },
       shld: 0, shieldSerial: 0, shieldChunks: [], id: 'Scel1', name: 'Скелет', str: 2, lck: 1, def: 1, atk: 2, maxHp: 10, currentHp: 10,
       xp: 0, bld: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
@@ -39,7 +40,8 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       player: { str: 2, lck: 1, atk: 2, def: 1, maxHp: 10 },
       opponent: { lck: 1, atk: 2, def: 0, maxHp: 10 },
     },
-    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 } },
+    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 } },
+    equipment: { atk: 0, def: 0, lck: 0 }, itemUsedInStun: false,
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
@@ -138,10 +140,10 @@ test('draws three independent reels using weighted interval boundaries', () => {
 test('Stun symbols are independent, equally likely and unaffected by LCK', () => {
   const normalLuck = getSlotDistribution('stun', 0, 0);
   const extremeLuck = getSlotDistribution('stun', 999, -999, 300);
-  assert.equal(extremeLuck.totalWeight, 99);
+  assert.equal(extremeLuck.totalWeight, 100);
   assert.deepEqual(extremeLuck.entries, normalLuck.entries);
-  assert.deepEqual(extremeLuck.entries.map(({ probability }) => probability), [1 / 3, 1 / 3, 1 / 3]);
-  const samples = [0, 1 / 3, 2 / 3];
+  assert.deepEqual(extremeLuck.entries.map(({ probability }) => probability), [0.25, 0.25, 0.25, 0.25]);
+  const samples = [0, 0.25, 0.5];
   assert.deepEqual(spin(extremeLuck, () => samples.shift()), ['XP', 'BLD', 'POWER_ATK']);
 });
 
@@ -339,7 +341,8 @@ test('restart with current stats refills HP and clears battle effects and histor
     baseStats, activeEffects: [], bonuses: { player: {}, opponent: {} },
     player: { ...player, currentHp: 15 },
     opponent: { ...opponent, currentHp: 17 },
-    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0 } },
+    impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 } },
+    equipment: { atk: 0, def: 0, lck: 0 }, itemUsedInStun: false,
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
@@ -436,4 +439,79 @@ test('Luxury stun survives reroll, scales all Frenzy groups and spends just one 
   assert.equal(b.state.player.xp, 15);
   assert.equal(b.state.player.availableStatPoints, 1);
   assert.equal(b.slotMode, 'normal');
+});
+
+test('StunHeal always occupies the fourth quarter, regardless of HP, and is absent outside stun', () => {
+  const b = createTestBattle();
+  assert.throws(() => b.startSpin(['StunHeal', 'ATK', 'ENV']), RangeError);
+  forced(b, 'CASKET', 1);
+  const full = b.slotDistribution;
+  b.updatePlayer({ currentHp: 1 });
+  assert.deepEqual(b.slotDistribution, full);
+  const samples = [0.74999, 0.75, 0.99999];
+  assert.deepEqual(spin(full, () => samples.shift()), ['POWER_ATK', 'StunHeal', 'StunHeal']);
+});
+
+for (const [mode, modifiers, multipliers] of [
+  ['normal', [], [1, 2, 3]],
+  ['Wager', ['wager'], [2, 4, 6]],
+  ['Frenzy', ['frenzy'], [1, 3, 5]],
+  ['Wager + Frenzy', ['wager', 'frenzy'], [2, 6, 10]],
+]) {
+  test('StunHeal scales HP or SHLD with reel count and casket bonus under ' + mode, () => {
+    for (const [id, bonus] of [['Old_casket', 1], ['Fancy_Casket', 3], ['Luxury_Casket', 5]]) {
+      for (const count of [1, 2, 3]) {
+        for (const injured of [true, false]) {
+          const b = createTestBattle('ElderScel', 'StrDummy', id);
+          forced(b, 'CASKET', 1);
+          if (injured) b.updatePlayer({ currentHp: 1 });
+          const before = b.state.player;
+          for (const key of modifiers) assert.ok(b.toggleDebugModifier(key));
+          const hit = forced(b, 'StunHeal', count).effects[0];
+          const amount = bonus * multipliers[count - 1];
+          assert.equal(hit.targetId, before.id);
+          assert.deepEqual([hit.hpChange, hit.shieldChange], injured ? [amount, 0] : [0, amount]);
+          assert.equal(b.state.player.currentHp, before.currentHp + hit.hpChange);
+          assert.equal(b.state.player.shld, before.shld + hit.shieldChange);
+          if (!injured) assert.equal(b.state.player.shieldChunks.at(-1).source, 'Подлечиться');
+          assert.equal(b.slotMode, 'normal');
+        }
+      }
+    }
+  });
+}
+
+test('StunHeal caps healing without overflow and checks health again for each Echo and Frenzy action', () => {
+  const b = createTestBattle();
+  forced(b, 'CASKET', 2);
+  b.updatePlayer({ currentHp: 9 });
+  b.grantSpecial({ mechanic: 'Echo' }, 'player', 1);
+  b.toggleDebugModifier('frenzy');
+  b.toggleDebugModifier('wager');
+  const r = applySpin(b, ['StunHeal', 'BLD', 'StunHeal']);
+  assert.deepEqual(r.effects.map(e => [e.hpChange, e.shieldChange, e.bldGain]),
+    [[1, 0, 0], [0, 2, 0], [0, 0, 20], [0, 2, 0]]);
+  assert.equal(b.state.stunSpinsRemaining, 1);
+  assert.equal(b.state.player.shld, 4);
+  assert.equal(b.history.length, 2);
+});
+
+test('reroll discards StunHeal, then Cancel blocks the next heal without consuming Echo', () => {
+  const b = createTestBattle();
+  b.updatePlayer({ bld: 50, currentHp: 4 });
+  forced(b, 'CASKET', 2);
+  assert.ok(b.startSpin(['StunHeal', 'StunHeal', 'StunHeal']));
+  b.reelStopped(2);
+  assert.ok(b.reroll(['XP', 'BLD', 'StunHeal']));
+  b.reelStopped(3);
+  assert.equal(b.acceptSpin().effects[0].action, 'XP');
+  b.completeTurn();
+  b.prepareTurn();
+  assert.equal(b.state.player.currentHp, 4);
+  assert.equal(b.state.stunSpinsRemaining, 1);
+  b.grantSpecial({ mechanic: 'Cancel' }, 'player', 1);
+  b.grantSpecial({ mechanic: 'Echo' }, 'player', 1);
+  assert.ok(forced(b, 'StunHeal').effects[0].cancelled);
+  assert.equal(b.state.player.currentHp, 4);
+  assert.equal(b.state.impacts.player.Echo, 1);
 });

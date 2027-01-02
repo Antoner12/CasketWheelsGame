@@ -15,7 +15,7 @@ export function deferredRows(queue: DeferredEffects) {
   function add(target: string, id: string, count: number, name: string, effect?: EffectDefinition) {
     const key = target + ':' + id;
     const previous = groups.get(key);
-    groups.set(key, { target, count: count + (previous?.count ?? 0), name, effect });
+    groups.set(key, { target, count: id === 'AbiSwap' ? 1 : count + (previous?.count ?? 0), name, effect });
   }
   for (const { ability, count } of queue.entries) {
     if ('effects' in ability) {

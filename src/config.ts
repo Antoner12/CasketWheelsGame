@@ -10,6 +10,7 @@ export const sceneKeys = {
   debugMenu: 'DebugMenuScene',
   setup: 'BattleSetupScene',
   combat: 'CombatScene',
+  rewardDebug: 'RewardDebugScene',
 };
 
 export const lcdPalette = {

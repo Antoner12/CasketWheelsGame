@@ -1,7 +1,9 @@
+import type { InventoryCatalog, InventorySlot } from '../../combat/inventory';
+import { createInventoryEditor } from './inventory';
 import type { CombatState } from '../../combat/combat-system';
 import { MAX_STRENGTH } from '../../combat/entity';
 import type { CombatRole, OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
-import { forceSpin } from '../../combat/forced-spin';
+import { forceButtons } from './force-buttons';
 import type { Modifier, TurnInfo, TurnPhase } from '../../combat/turn';
 import type { SlotDistribution } from '../../combat/slots';
 import { symbolsByMode } from '../../combat/symbols';
@@ -16,13 +18,20 @@ import { wagerDescription } from './turn-controls';
 import { createAbilityPicker, createSpecialEditor, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
+  rewardsEnabled: boolean;
+  toggleRewards: (enabled: boolean) => void;
+  forceVictory: () => void;
+  catalog: InventoryCatalog;
+  setInventorySlot: (slot: InventorySlot, id: string | null) => void;
   toggleDebugModifier: (modifier: Modifier) => void;
   exit: () => void;
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
   resetLevel: () => void;
+  setDebugUnkillable: (role: CombatRole, enabled: boolean) => void;
   playerHealLabel: string;
   hasCharacterAbility: boolean;
+  grantResource: (key: 'xp' | 'bld', amount: number) => void;
   editPlayer: (key: keyof PlayerStatEdit, value: number) => void;
   editOpponent: (key: keyof OpponentStatEdit, value: number) => void;
   force: (symbols: SpinSymbols) => void;
@@ -57,13 +66,15 @@ const opponentFields: readonly StatField<keyof OpponentStatEdit>[] = [
 const modeNames: Record<SlotMode, string> = { normal: 'Обычный', stun: 'Оглушение' };
 const phaseNames: Record<TurnPhase, string> = {
   preparation: 'Подготовка к спину',
+  selectingItem: 'Выбор предмета',
+  usingItem: 'Предмет',
   spinning: 'Вращение барабанов',
   awaiting: 'Ожидание принятия',
   applying: 'Применение эффектов',
   overTime: 'Длительные эффекты',
   completed: 'Ход завершён',
 };
-const multipliers = [1, 2, 3] as const;
+
 const percent = new Intl.NumberFormat('ru-RU', { style: 'percent', maximumFractionDigits: 2 });
 
 function createStatEditor<Key extends string>(
@@ -151,14 +162,7 @@ function createForceGroup(mode: SlotMode, hasCharacterAbility: boolean, onForce:
     }
     const name = document.createElement('span');
     name.textContent = symbolFaces[symbol].label;
-    const actions = multipliers.map((multiplier) => {
-      const button = createButton({
-        label: `×${multiplier}`,
-        onPress: () => onForce(forceSpin(symbolsByMode[mode], symbol, multiplier)),
-      });
-      button.setAttribute('aria-label', `${symbolFaces[symbol].label} ×${multiplier}`);
-      return button;
-    });
+    const actions = forceButtons(symbolsByMode[mode], symbol, symbolFaces[symbol].label, onForce);
     row.append(name, ...actions);
     element.append(row);
     return actions.map(button => ({ button, missing }));
@@ -228,7 +232,23 @@ function createBattleControls(actions: DebuggerActions) {
     restartKeepingStats,
   );
 
+  const option = document.createElement('label');
+  option.className = 'debugger-immortality debugger-controls__wide';
+  const enabled = document.createElement('input');
+  enabled.type = 'checkbox';
+  enabled.checked = actions.rewardsEnabled;
+  enabled.onchange = () => actions.toggleRewards(enabled.checked);
+  option.append(enabled, 'Награда после боя');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'item-hint';
+  const enter = createButton({ label: 'Перейти в режим награды', onPress: () => dialog.showModal() });
+  enter.classList.add('debugger-controls__wide');
+  dialog.append('Это действие принудительно завершит бой вашей победой',
+    createButton({ label: 'Да', onPress: () => { dialog.close(); actions.forceVictory(); } }),
+    createButton({ label: 'Нет', onPress: () => dialog.close() }));
+  element.append(option, enter, dialog);
   return {
+    enter, enabled,
     element,
     healPlayer, healOpponent,
     setBusy(busy: boolean, pendingLevel: boolean) {
@@ -272,7 +292,7 @@ export function mountCombatDebugger(
           <div><dt>LCK врага</dt><dd data-metric="enemy-luck"></dd></div>
           <div><dt>Effective LCK</dt><dd data-metric="effective-luck"></dd></div>
           <div><dt>Режим</dt><dd data-metric="mode"></dd></div>
-          <div><dt>Оглушение, спины</dt><dd data-metric="stun"></dd></div>
+          <div><dt>Оглушение, ходы</dt><dd data-metric="stun"></dd></div>
           <div><dt>Бонус слотов</dt><dd data-metric="stun-bonus"></dd></div>
         </dl>
         <table class="debugger-probabilities">
@@ -281,13 +301,14 @@ export function mountCombatDebugger(
         </table>
       </section>
       <section id="smp-panel"></section>
+      <section id="inventory-panel"></section>
       <section id="battle-panel"></section>
     </div>`;
 
   const content = element.querySelector<HTMLElement>('.debugger-content')!;
   const tabs = element.querySelector('.debug-tabs')!;
   const panels = Array.from(content.querySelectorAll<HTMLElement>(':scope > section'));
-  const buttons = ['Редактор статов', 'Управление спинами', 'СМП', 'Управление боем'].map((name, i) => {
+  const buttons = ['Редактор статов', 'Управление спинами', 'СМП', 'Инвентарь', 'Управление боем'].map((name, i) => {
     const button = document.createElement('button');
     const panel = panels[i];
     button.id = panel.id + '-tab';
@@ -319,8 +340,24 @@ export function mountCombatDebugger(
   }
   selectTab(0);
 
+  const inventory = createInventoryEditor(element.querySelector('#inventory-panel')!, actions.catalog, actions.setInventorySlot);
   const playerStats = createStatEditor(state.player.name, playerFields, actions.editPlayer);
   const opponentStats = createStatEditor(state.opponent.name, opponentFields, actions.editOpponent);
+  const immortality = (['player', 'opponent'] as const).map(role => {
+    const label = document.createElement('label');
+    label.className = 'debugger-immortality';
+    label.title = 'Оставляет 1 HP при каждом смертельном ударе. Игровые стаки сохраняются.';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('aria-label', state[role].name + ' — Бессмертие');
+    input.onchange = () => actions.setDebugUnkillable(role, input.checked);
+    label.append(input, 'Бессмертие');
+    (role === 'player' ? playerStats : opponentStats).element.append(label);
+    return (snapshot: CombatState, enabled: boolean) => {
+      input.checked = !!snapshot.impacts[role].debugUnkillable;
+      input.disabled = !enabled;
+    };
+  });
   const progression = document.createElement('p');
   progression.className = 'debugger-progression';
   playerStats.element.append(progression);
@@ -342,10 +379,9 @@ export function mountCombatDebugger(
   playerStats.element.append(controls.healPlayer);
   opponentStats.element.append(controls.healOpponent);
   const grants: HTMLButtonElement[] = [];
-  let currentPlayer = state.player;
   for (const [key, amount, label] of [['bld', 500, '500 BLD'], ['xp', 10, '10 опыта']] as const) {
     const button = createButton({ label: 'Начислить ' + label });
-    button.onclick = () => actions.editPlayer(key, Math.min(Number.MAX_SAFE_INTEGER, currentPlayer[key] + amount));
+    button.onclick = () => actions.grantResource(key, amount);
     grants.push(button);
     playerStats.element.append(button);
   }
@@ -402,8 +438,10 @@ export function mountCombatDebugger(
   return {
     render(state: CombatState, distribution: SlotDistribution, turn: TurnInfo) {
       const busy = !turn.canEditStats;
+      inventory(state.player.inventory, turn.canStart);
       phase.textContent = phaseNames[turn.phase];
       modifiers.forEach(render => render(turn));
+      immortality.forEach(render => render(state, turn.canStart));
       picker.disabled = !turn.canStart;
       specials.render(state, turn.canStart);
       rerolls.textContent = String(turn.rerollCount);
@@ -433,8 +471,8 @@ export function mountCombatDebugger(
       custom.render(distribution, canSpin);
       normalForces.render(distribution.mode === 'normal', canSpin);
       stunForces.render(distribution.mode === 'stun', canSpin);
-      currentPlayer = state.player;
       grants.forEach(button => { button.disabled = busy; });
+      controls.enter.disabled = controls.enabled.disabled = !turn.canStart;
       controls.setBusy(busy, state.player.availableStatPoints > 0);
     },
     toggle() {

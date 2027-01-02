@@ -1,3 +1,4 @@
+import { emptyInventory, type Inventory } from './inventory.ts';
 import { emptyShield } from './shield.ts';
 import type { ShieldChunk } from './shield.ts';
 
@@ -15,6 +16,7 @@ export interface CombatEntity {
 }
 
 export interface PlayerEntity extends CombatEntity {
+  readonly inventory: Inventory;
   readonly str: number;
   readonly xp: number;
   readonly bld: number;
@@ -31,6 +33,7 @@ export type CombatRole = 'player' | 'opponent';
 export type PrimaryStat = 'str' | 'lck' | 'def';
 
 export interface PlayerEntityInit {
+  readonly inventory?: Inventory;
   readonly id: string;
   readonly name: string;
   readonly str: number;
@@ -50,7 +53,7 @@ export type PlayerStatEdit = Partial<Pick<PlayerEntity, PrimaryStat | 'currentHp
 export type OpponentStatEdit = Partial<Pick<CombatEntity, 'lck' | 'atk' | 'def' | 'maxHp' | 'currentHp'>>;
 
 const HP_PER_STR = 5;
-const XP_PER_LEVEL = 10;
+export const XP_PER_LEVEL = 10;
 export const MAX_STRENGTH = Math.floor(Number.MAX_SAFE_INTEGER / HP_PER_STR);
 
 function validateStat(name: string, value: number, min = 0, max = Number.MAX_SAFE_INTEGER) {
@@ -93,6 +96,7 @@ export function createPlayer({
   def = 0,
   xp = 0,
   bld = 0,
+  inventory = emptyInventory,
   spentStatPoints = 0,
   currentHp = statsFromStrength(str).maxHp,
 }: PlayerEntityInit): PlayerEntity {
@@ -104,6 +108,7 @@ export function createPlayer({
   validateStat('Spent stat points', spentStatPoints);
 
   return withHp({
+    inventory: Object.freeze({ ...inventory }),
     ...emptyShield, id, name, str, lck, def, ...statsFromStrength(str), currentHp, xp, bld,
     ...progression(xp, spentStatPoints),
     spentStatPoints,

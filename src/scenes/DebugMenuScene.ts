@@ -12,7 +12,7 @@ export class DebugMenuScene extends MenuScene {
       actions: [
         { label: 'Битва', onPress: () => this.scene.start(sceneKeys.setup) },
         { label: 'Магазин' },
-        { label: 'Лагерь' },
+        { label: 'Наградные слоты', onPress: () => this.scene.start(sceneKeys.rewardDebug) },
         {
           label: 'Назад',
           style: 'back',
