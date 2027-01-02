@@ -51,7 +51,6 @@ export function createInventoryEditor(
         const card = cards.find(c => c.ID === id);
         art.replaceChildren(card?.Sprite ? image(card.Sprite) : icons[slot]);
         row.title = card?.Flavor_Text ?? '';
-        info.hidden = !card;
         info.textContent = !card ? '' : 'Effect' in card ? card.Effect : signed(card.Stat_gain) + ' ' + card.Stat;
       };
     });
@@ -72,7 +71,27 @@ export interface ItemActions {
 }
 
 export function createItemPicker(actions: ItemActions) {
-  const open = createButton({ label: '⚰️', onPress: actions.openItems });
+  const hint = document.createElement('dialog');
+  hint.className = 'item-hint';
+  hint.setAttribute('aria-label', 'Боевые предметы');
+  hint.append('Вы сможете использовать боевой предмет в следующей новой серии оглушений',
+    createButton({ label: 'Я всё понял', onPress: () => hint.close() }));
+
+  let taps: number[] = [];
+  const open = createButton({ label: '⚰️', onPress: () => {
+    if (open.getAttribute('aria-disabled') !== 'true') return actions.openItems();
+    const now = performance.now();
+    taps = taps.filter(time => now - time <= 1500);
+    taps.push(now);
+    if (taps.length === 3) {
+      taps = [];
+      hint.showModal();
+    }
+  } });
+  function setLocked(locked: boolean) {
+    open.setAttribute('aria-disabled', String(locked));
+    if (!locked) taps = [];
+  }
   open.classList.add('open-items');
   open.setAttribute('aria-label', 'Открыть гроб');
   open.title = 'Боевые предметы · один за оглушение';
@@ -123,5 +142,5 @@ export function createItemPicker(actions: ItemActions) {
     if (buttons.every(({ button }) => button.disabled)) description.textContent = 'Нет боевых предметов';
     (buttons.find(({ button }) => !button.disabled)?.button ?? cancel).focus({ preventScroll: true });
   }
-  return { open, slots, choices, description, show };
+  return { open, slots, choices, description, show, hint, setLocked };
 }

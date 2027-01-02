@@ -36,8 +36,13 @@
 }
 #inventory-panel small {
   grid-column: 2 / -1;
+  min-block-size: 1.25em;
+  line-height: 1.25;
   font-weight: 650;
   font-size: .82rem;
+}
+@container (max-width: 520px) {
+  #inventory-panel small { min-block-size: 2.5em; }
 }
 @container (max-width: 425px) {
   #inventory-panel label { grid-template-columns: 44px minmax(0, 1fr); }
@@ -95,3 +100,24 @@
   .item-slots .item-slot { font-size: .6875rem; line-height: 1; gap: 0; padding-block: 0; }
   .item-slot img { width: 28px; height: 28px; }
 }
+
+.combat-screen .open-items:is([aria-disabled="true"], :disabled) {
+  filter: grayscale(1);
+  opacity: .62;
+  background: var(--lcd-medium-light);
+  box-shadow: none;
+  transform: none;
+  cursor: default;
+}
+.item-hint {
+  margin: auto;
+  width: min(320px, 90vw);
+  padding: 18px;
+  border: 3px solid var(--lcd-dark);
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+  text-align: center;
+  font: 650 1rem/1.35 var(--ui-font);
+}
+.item-hint::backdrop { background: rgb(0 0 0 / 45%); }
+.item-hint .menu-button { width: 100%; margin-top: 16px; }

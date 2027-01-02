@@ -122,12 +122,15 @@ export function mountCombatView(
   const spinRow = document.createElement('div');
   spinRow.className = 'spin-row';
   spinRow.append(controls.spin, picker.open);
-  machine.append(reels.element, controls.abilities, spinRow, picker.slots, picker.choices, picker.description);
+  machine.append(reels.element, controls.abilities, spinRow, picker.slots, picker.choices, picker.description, picker.hint);
   let picking = false;
   function renderItems(state: CombatState, turn: TurnInfo) {
     const active = turn.phase === 'selectingItem';
-    picker.open.hidden = !turn.canOpenItems;
-    spinRow.classList.toggle('has-items', turn.canOpenItems);
+    const spent = state.itemUsedInStun && stunTurns(state) > 0;
+    picker.open.hidden = !turn.canOpenItems && !spent;
+    picker.open.disabled = spent && !turn.canStart;
+    picker.setLocked(spent && turn.canStart);
+    spinRow.classList.toggle('has-items', !picker.open.hidden);
     reels.element.hidden = controls.abilities.hidden = spinRow.hidden = active;
     picker.slots.hidden = picker.choices.hidden = picker.description.hidden = !active;
     if (active && !picking) picker.show(state.player.inventory);

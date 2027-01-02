@@ -1,6 +1,6 @@
 {
   "ID": "Dummy Armor",
-  "Name": "Броня",
+  "Name": "Тестовая Броня",
   "Category": "Броня",
   "Stat": "DEF",
   "Stat_gain": 5,
