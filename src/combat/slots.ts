@@ -1,5 +1,5 @@
 import { luckConfig, slotWeights } from './symbols.ts';
-import type { SlotMode, PoolSymbol, SpinSymbols } from './symbols.ts';
+import type { SlotMode, PoolSymbol } from './symbols.ts';
 
 export interface SlotChance {
   readonly symbol: PoolSymbol;
@@ -63,7 +63,16 @@ export function getSlotDistribution(
   };
 }
 
-function drawSymbol(distribution: SlotDistribution, random: () => number): PoolSymbol {
+interface WeightedPool<T> {
+  readonly totalWeight: number;
+  readonly entries: readonly { symbol: T; weight: number }[];
+}
+
+export function weightedPool<T extends { symbol: string; weight: number }>(entries: readonly T[]) {
+  return { entries, totalWeight: entries.reduce((sum, item) => sum + item.weight, 0) };
+}
+
+export function drawSymbol<T>(distribution: WeightedPool<T>, random: () => number): T {
   const sample = random();
   if (!(sample >= 0 && sample < 1)) {
     throw new RangeError('Random sample must be in [0, 1)');
@@ -78,6 +87,6 @@ function drawSymbol(distribution: SlotDistribution, random: () => number): PoolS
   throw new RangeError('Slot distribution must cover [0, 1)');
 }
 
-export function spin(distribution: SlotDistribution, random: () => number = Math.random): SpinSymbols {
+export function spin<T>(distribution: WeightedPool<T>, random: () => number = Math.random): readonly [T, T, T] {
   return [drawSymbol(distribution, random), drawSymbol(distribution, random), drawSymbol(distribution, random)];
 }

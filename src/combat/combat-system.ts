@@ -1,3 +1,4 @@
+import { credit, RewardSession } from '../rewards/session.ts';
 import { assignItem, emptyCatalog, trinketSlots, validateSlot, type InventoryCatalog, type InventorySlot, type TrinketSlot } from './inventory.ts';
 import { grantShield } from './shield.ts';
 import type { LibraryAbility } from '../content/ability.ts';
@@ -21,7 +22,7 @@ import { resolveSpin } from './spin-rules.ts';
 import type { SpinAction } from './spin-rules.ts';
 import { slotWeights } from './symbols.ts';
 import type { SlotMode, SlotSymbol, SpinSymbols } from './symbols.ts';
-import { configureTurn, getTurnInfo, initialTurn } from './turn.ts';
+import { beginRoll, stopReel, purchaseModifier, configureTurn, getTurnInfo, initialTurn } from './turn.ts';
 import type { Modifier, TurnRules, TurnState } from './turn.ts';
 
 export type CombatStatus = 'ongoing' | 'victory' | 'defeat' | 'escape';
@@ -249,6 +250,8 @@ export class CombatSystem {
   private readonly passives: readonly Passive[];
   private opening: { events: readonly EffectEvent[]; rewind: () => void };
   private readonly initialState: CombatState;
+  private reward?: RewardSession;
+  private settled = false;
   private readonly xpBounty: number;
   private readonly bldBounty: number;
   private readonly environmentalWeight: number;
@@ -364,10 +367,10 @@ export class CombatSystem {
   }
 
   activate(modifier: Modifier): boolean {
-    const ability = this.turn[modifier];
-    if (ability.status !== 'available') return false;
-    this.spendBlood(ability.cost);
-    this.turnState = { ...this.turnState, [modifier]: true };
+    const purchase = purchaseModifier(this.turnState, this.turn, modifier);
+    if (!purchase) return false;
+    this.spendBlood(purchase.cost);
+    this.turnState = purchase.state;
     return true;
   }
 
@@ -480,24 +483,15 @@ export class CombatSystem {
   }
 
   startSpin(symbols: SpinSymbols, { forced = false } = {}): boolean {
-    if (!this.turn.canStart) return false;
-    this.queueRoll(symbols, forced);
-    return true;
+    return this.queueRoll(symbols, false, forced);
   }
 
   reroll(symbols: SpinSymbols): boolean {
-    const { reroll, rerollCount } = this.turn;
-    if (reroll.status !== 'available') return false;
-    this.queueRoll(symbols);
-    this.spendBlood(reroll.cost);
-    this.turnState = { ...this.turnState, rerollCount: rerollCount + 1 };
-    return true;
+    return this.queueRoll(symbols, true);
   }
 
   reelStopped(reel: 2 | 3): void {
-    if (this.turnState.phase !== 'spinning') return;
-    if (reel === 2) this.turnState = { ...this.turnState, secondStopped: true };
-    else this.turnState = { ...this.turnState, phase: 'awaiting' };
+    this.turnState = stopReel(this.turnState, reel);
   }
 
   acceptSpin(): SpinResult | null {
@@ -696,6 +690,8 @@ export class CombatSystem {
   }
 
   private resetTurn(state: CombatState, turn: TurnState) {
+    this.reward = undefined;
+    this.settled = false;
     this.currentState = state;
     this.pending = null;
     this.turnState = turn;
@@ -716,14 +712,18 @@ export class CombatSystem {
     this.opening = this.openEncounter(deferred);
   }
 
-  private queueRoll(symbols: SpinSymbols, forced = false): void {
+  private queueRoll(symbols: SpinSymbols, reroll: boolean, forced = false): boolean {
+    const next = beginRoll(this.turnState, this.turn, reroll);
+    if (!next) return false;
     const allowed: SlotSymbol[] = forced && symbols[0] === 'BLANK'
       ? ['BLANK'] : this.slotDistribution.entries.map(entry => entry.symbol);
     if (symbols.length !== 3 || symbols.some((symbol) => !allowed.includes(symbol))) {
       throw new RangeError(`Spin must use three symbols from the ${this.slotMode} slot set`);
     }
     this.pending = Object.freeze([...symbols] as const);
-    this.turnState = { ...this.turnState, phase: 'spinning', secondStopped: false };
+    this.turnState = next.state;
+    if (next.cost) this.spendBlood(next.cost);
+    return true;
   }
 
   private spendBlood(cost: number): void {
@@ -731,14 +731,37 @@ export class CombatSystem {
     this.currentState = refreshDynamic(Object.freeze({ ...this.state, player }));
   }
 
-  private checkOutcome(state: CombatState): CombatState {
-    const status = state.status === 'ongoing' ? getStatus(state.player, state.opponent) : state.status;
+  private get bounty() { return { xp: this.xpBounty, bld: this.bldBounty }; }
+
+  private checkOutcome(state: CombatState, status = getStatus(state.player, state.opponent)): CombatState {
     if (status === 'ongoing' || state.status !== 'ongoing') return state;
     const finished = clearEffects(Object.freeze({ ...state, status }));
     if (status !== 'victory' || (!this.xpBounty && !this.bldBounty)) return finished;
-    const { player } = finished;
-    const rewarded = withResources(player, player.xp + this.xpBounty, player.bld + this.bldBounty);
-    return Object.freeze({ ...finished, player: rewarded, victoryXp: rewarded.xp - player.xp, victoryBld: rewarded.bld - player.bld });
+    const { player, granted } = credit(finished.player, this.bounty);
+    return Object.freeze({ ...finished, player, victoryXp: granted.xp, victoryBld: granted.bld });
+  }
+
+  forceVictory() {
+    if (!this.turn.canStart) return false;
+    this.updateParticipants(this.checkOutcome(this.state, 'victory'));
+    return true;
+  }
+
+  beginRewards(random = Math.random) {
+    if (this.reward || this.state.status !== 'victory' || !this.turn.canEditStats) return;
+    this.reward = new RewardSession({
+      player: this.state.player, bounty: this.bounty, catalog: this.catalog, rules: this.rules,
+      granted: { xp: this.state.victoryXp ?? 0, bld: this.state.victoryBld ?? 0 },
+    }, random);
+    return this.reward;
+  }
+
+  finishRewards(session: RewardSession) {
+    if (this.settled || session !== this.reward || session.turn.phase !== 'completed') return false;
+    this.settled = true;
+    const state = Object.freeze({ ...this.state, player: session.player });
+    this.currentState = equipInventory(state, session.player.inventory, this.catalog);
+    return true;
   }
 
   private updateParticipants(state: CombatState): void {

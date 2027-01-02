@@ -60,7 +60,15 @@ export function createInventoryEditor(
     ...group('Экипировка', equipmentSlots),
     ...group('Боевые предметы', ['survival', 'attack', 'misc']),
   ];
-  return (inventory: Inventory, enabled: boolean) => rows.forEach(render => render(inventory, enabled));
+  const reserve = document.createElement('div');
+  panel.append(reserve);
+  return (inventory: Inventory, enabled: boolean) => {
+    rows.forEach(render => render(inventory, enabled));
+    const extra = inventory.reserve ?? [];
+    reserve.hidden = !extra.length;
+    reserve.textContent = 'В запасе · ' + extra.map(id =>
+      (catalog.items.get(id) ?? catalog.trinkets.get(id))?.Name ?? id).join(', ');
+  };
 }
 
 export interface ItemActions {

@@ -53,7 +53,7 @@ export function testBattle(library: Library, characterId = defaults.character, e
   }
   const opponent = {
     id: enemy.ID, name: enemy.Name, instrumentalName: enemy.Tvor_Name,
-    xpBounty: enemy.XP_Bounty, bldBounty: enemy.BLD_Bounty,
+    xpBounty: enemy.XP_Bounty, bldBounty: enemy.Bld_Bounty,
     maxHp: enemy.Max_HP, atk: enemy.ATK, def: enemy.DEF, lck: enemy.LCK,
     passive: resolvePassive(library, enemy, 'opponent'),
     secondaryAbility,

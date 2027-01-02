@@ -64,3 +64,21 @@ export function getTurnInfo(turn: TurnState, rules: TurnRules, blood: number, on
 }
 
 export type TurnInfo = ReturnType<typeof getTurnInfo>;
+
+export function purchaseModifier(state: TurnState, info: TurnInfo, key: Modifier) {
+  if (info[key].status !== 'available') return null;
+  return { state: { ...state, [key]: true }, cost: info[key].cost };
+}
+
+export function beginRoll(state: TurnState, info: TurnInfo, reroll: boolean) {
+  if (reroll ? info.reroll.status !== 'available' : !info.canStart) return null;
+  return {
+    state: { ...state, phase: 'spinning' as const, secondStopped: false, rerollCount: state.rerollCount + Number(reroll) },
+    cost: reroll ? info.reroll.cost : 0,
+  };
+}
+
+export function stopReel(state: TurnState, reel: 2 | 3): TurnState {
+  if (state.phase !== 'spinning') return state;
+  return reel === 2 ? { ...state, secondStopped: true } : { ...state, phase: 'awaiting' };
+}

@@ -53,7 +53,7 @@ export type PlayerStatEdit = Partial<Pick<PlayerEntity, PrimaryStat | 'currentHp
 export type OpponentStatEdit = Partial<Pick<CombatEntity, 'lck' | 'atk' | 'def' | 'maxHp' | 'currentHp'>>;
 
 const HP_PER_STR = 5;
-const XP_PER_LEVEL = 10;
+export const XP_PER_LEVEL = 10;
 export const MAX_STRENGTH = Math.floor(Number.MAX_SAFE_INTEGER / HP_PER_STR);
 
 function validateStat(name: string, value: number, min = 0, max = Number.MAX_SAFE_INTEGER) {

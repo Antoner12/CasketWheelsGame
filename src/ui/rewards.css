@@ -1,0 +1,87 @@
+.combat-screen[hidden], .game-workspace:has(.rewards) > .combat-debugger:not(.reward-debugger) {
+  display: none;
+}
+.game-workspace.game-workspace--debug:has(.rewards):not(:has(.reward-debugger)) {
+  inline-size: min(100%, var(--game-width));
+  grid-template-columns: minmax(0, 1fr);
+}
+.rewards { font-variant-numeric: tabular-nums; }
+.reward-totals {
+  font-size: clamp(.85rem, 3.8vw, 1rem);
+  font-weight: 750;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reward-receipt {
+  padding: 10px 12px;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.reward-receipt div + div { border-top: 1px solid var(--lcd-medium-light); padding-top: 6px; }
+.reward-summary { text-align: center; font-size: .88rem; font-weight: 600; }
+.reward-summary .menu-button { width: 100%; }
+.rewards .combat-stage { grid-template-columns: minmax(0, 1fr); }
+.rewards .combat-arena { inline-size: 100%; min-inline-size: 0; min-block-size: 188px; }
+.treasure-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  text-align: center;
+  background: var(--lcd-dark);
+  color: var(--lcd-light);
+  padding: 5px;
+  gap: 4px;
+}
+.treasure-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  gap: 4px;
+}
+.treasure-grid div {
+  inline-size: calc((100% - 8px) / 3);
+  block-size: 48px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  background: var(--lcd-light);
+  color: var(--lcd-dark);
+  font-size: 1.45rem;
+}
+.treasure-grid div.revealed { font: 700 .7rem/1.05 var(--ui-font); }
+.treasure-grid span { display: grid; font-size: 1.05rem; }
+.treasure-grid img { image-rendering: pixelated; }
+.treasure-panel .menu-button { margin: 0; padding: 1px; min-height: 40px; font-size: 1rem; }
+.reward-debugger .debugger-forces__row { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(38px, 13%)); }
+.reward-debugger .debugger-columns label { display: grid; gap: 4px; font-weight: 650; }
+.reward-debugger input { min-width: 0; width: 100%; min-height: 42px; font: inherit; background: var(--lcd-light); border: 1px solid; padding: 4px; }
+.reward-weights { display: grid; gap: 10px; }
+.reward-weights div { display: flex; justify-content: space-between; gap: 4px; padding: 4px; border-bottom: 1px solid var(--lcd-medium-light); }
+.reward-weights b { white-space: nowrap; }
+@container (min-width: 530px) {
+  .reward-weights { grid-template-columns: 2fr 3fr; }
+}
+.treasure-grid div:not(.revealed)::before {
+  content: "";
+  width: 36px;
+  height: 24px;
+  border: 3px solid var(--lcd-dark);
+  border-radius: 6px 6px 0 0;
+  background:
+    linear-gradient(var(--lcd-dark), var(--lcd-dark)) center / 8px 10px no-repeat,
+    linear-gradient(transparent 9px, var(--lcd-dark) 9px 12px, transparent 12px),
+    linear-gradient(to right, var(--lcd-medium-dark) 4px, var(--lcd-medium-light) 4px 32px, var(--lcd-medium-dark) 32px);
+}
+.treasure-grid div:not(.revealed)::after {
+  content: "";
+  width: 2px;
+  height: 4px;
+  background: var(--lcd-light);
+  margin: -17px auto 0;
+}

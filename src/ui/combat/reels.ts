@@ -1,5 +1,5 @@
 import type { CombatAbility } from '../../combat/combat-system';
-import { forcedSlots, type SlotSymbol, type SpinSymbols } from '../../combat/symbols';
+import { forcedSlots, type SlotSymbol } from '../../combat/symbols';
 import { playAnimation, reducedMotion, wait } from './animation';
 
 interface SymbolFace {
@@ -38,10 +38,9 @@ export function encounterFaces(casket?: CombatAbility, enemy?: CombatAbility, lo
 }
 
 // Escape is visual only and never belongs to the combat symbol pool.
-type DisplaySymbol = SlotSymbol | 'escape';
-type DisplayFaces = Record<DisplaySymbol, SymbolFace>;
+type DisplayFaces = Record<string, SymbolFace>;
 
-function createFace(faces: DisplayFaces, symbol?: DisplaySymbol): HTMLSpanElement {
+function createFace(faces: DisplayFaces, symbol?: string): HTMLSpanElement {
   const face = document.createElement('span');
   face.className = 'reel-face';
 
@@ -64,7 +63,7 @@ function createReel(index: number, faces: DisplayFaces) {
   const element = document.createElement('li');
   element.className = 'reel';
 
-  function show(symbol?: DisplaySymbol) {
+  function show(symbol?: string) {
     element.replaceChildren(createFace(faces, symbol));
     element.setAttribute('aria-label', symbol
       ? `Барабан ${index + 1}: ${faces[symbol].label}`
@@ -80,7 +79,7 @@ function createReel(index: number, faces: DisplayFaces) {
       show();
     },
 
-    async roll(symbol: DisplaySymbol, cycle: readonly SlotSymbol[], signal: AbortSignal) {
+    async roll(symbol: string, cycle: readonly string[], signal: AbortSignal) {
       element.classList.remove('reel--matched', 'reel--active');
       element.setAttribute('aria-label', `Барабан ${index + 1}: вращение`);
 
@@ -106,7 +105,7 @@ function createReel(index: number, faces: DisplayFaces) {
   };
 }
 
-export function createReels(faces: SymbolFaces) {
+export function createReels<T extends string>(faces: Record<T, SymbolFace>) {
   const element = document.createElement('ol');
   element.className = 'combat-reels';
   element.setAttribute('aria-label', 'Барабаны');
@@ -124,14 +123,22 @@ export function createReels(faces: SymbolFaces) {
         element.classList.toggle('reel--active', index >= start && index < start + count);
       });
     },
-    async escape(cycle: readonly SlotSymbol[], signal: AbortSignal) {
+    async escape(cycle: readonly string[], signal: AbortSignal) {
       await Promise.all(reels.map(reel => reel.roll('escape', cycle, signal)));
     },
-    async roll(symbols: SpinSymbols, cycle: readonly SlotSymbol[], signal: AbortSignal, onSecond: () => void) {
+    async roll(symbols: readonly [T, T, T], cycle: readonly T[], signal: AbortSignal,
+      session: { reelStopped(reel: 2 | 3): void; readonly turn: { rerollWindowMs: number } }, render: () => void) {
       await Promise.all(reels.map(async (reel, index) => {
         await reel.roll(symbols[index], cycle, signal);
-        if (index === 1 && !signal.aborted) onSecond();
+        if (index === 1 && !signal.aborted) {
+          session.reelStopped(2);
+          render();
+        }
       }));
+      if (signal.aborted) return;
+      session.reelStopped(3);
+      render();
+      await wait(session.turn.rerollWindowMs, signal);
     },
   };
 }

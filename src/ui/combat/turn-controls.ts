@@ -18,7 +18,7 @@ const modifiers = {
   frenzy: { name: 'Ярость', icon: '', description: 'Разыграть все группы слева направо с множителями ×1, ×3, ×5' },
 };
 
-function createModifier(key: Modifier, actions: TurnActions) {
+function createModifier(key: Modifier, actions: Omit<TurnActions, 'escape'>) {
   const { name, icon, description } = modifiers[key];
   const button = createButton({ label: '', onPress: () => actions.activate(key) });
   button.classList.add('modifier-button');
@@ -49,7 +49,7 @@ function createModifier(key: Modifier, actions: TurnActions) {
   };
 }
 
-export function createTurnControls(actions: TurnActions) {
+export function createTurnControls(actions: Omit<TurnActions, 'escape'>) {
   const tray = document.createElement('div');
   tray.className = 'modifier-tray';
   tray.setAttribute('role', 'group');
@@ -70,8 +70,10 @@ export function createTurnControls(actions: TurnActions) {
   spin.classList.add('spin-button');
   return {
     tray, enemyTray, abilities, spin,
-    render(turn: TurnInfo, { status, activeEffects, impacts }: CombatState) {
-      if (displayed !== activeEffects || shownImpacts !== impacts) {
+    render(turn: TurnInfo, state?: CombatState) {
+      const status = state?.status;
+      if (state && (displayed !== state.activeEffects || shownImpacts !== state.impacts)) {
+        const { activeEffects, impacts } = state;
         shownImpacts = impacts;
         displayed = activeEffects;
         tray.replaceChildren(wager.badge, frenzy.badge);

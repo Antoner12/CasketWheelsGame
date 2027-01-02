@@ -1,3 +1,4 @@
+import { mountRewards } from '../ui/rewards';
 import type { TrinketSlot } from '../combat/inventory';
 import { bindCommands, commandAvailable } from '../ui/combat/console-command';
 import type { CombatRole } from '../combat/entity';
@@ -37,6 +38,9 @@ export interface CombatSceneData {
 }
 
 export class CombatScene extends Phaser.Scene {
+  private rewardsEnabled = true;
+  private victoryHandled = false;
+  private rewards?: ReturnType<typeof mountRewards>;
   private progress!: PlayerProgress;
   private levelUp!: ReturnType<typeof createLevelUp>;
   private encounter!: CombatSceneData;
@@ -51,6 +55,7 @@ export class CombatScene extends Phaser.Scene {
   }
 
   init(encounter: CombatSceneData) {
+    this.rewardsEnabled = true;
     this.encounter = encounter;
     this.progress = encounter.progress ?? new PlayerProgress(library);
     const { participants, location, rules } = encounter;
@@ -84,6 +89,11 @@ export class CombatScene extends Phaser.Scene {
       if (!workspace) throw new Error('Missing game workspace');
 
       return mountCombatDebugger(workspace, this.combat.state, faces, {
+        rewardsEnabled: this.rewardsEnabled,
+        toggleRewards: enabled => { this.rewardsEnabled = enabled; },
+        forceVictory: () => {
+          if (!this.playback && this.combat.forceVictory()) this.renderCombat(this.combat.state, true);
+        },
         catalog: this.combat.catalog,
         setInventorySlot: (slot, id) => {
           if (!this.combat.setInventorySlot(slot, id)) return;
@@ -179,6 +189,7 @@ export class CombatScene extends Phaser.Scene {
         },
         rewind: () => {
           this.cancelPlayback();
+          this.victoryHandled = false;
           this.rewind();
           this.view.reset();
           this.renderCombat();
@@ -200,6 +211,8 @@ export class CombatScene extends Phaser.Scene {
     this.beginEncounter();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.cancelPlayback();
+      this.rewards?.remove();
+      this.rewards = undefined;
       this.debuggerPanel?.remove();
       this.debuggerPanel = undefined;
       this.levelUp.remove();
@@ -208,20 +221,49 @@ export class CombatScene extends Phaser.Scene {
   }
 
   private beginEncounter() {
+    this.victoryHandled = false;
     const { events, rewind } = this.progress.beginEncounter(this.combat);
     this.rewind = rewind;
     this.renderCombat();
     this.view.showOpeningEvents(events);
   }
 
-  private renderCombat(state = this.combat.state) {
+  private renderCombat(state = this.combat.state, forceRewards = false) {
     const { turn, escapePenalty } = this.combat;
     this.view.render(state, turn, escapePenalty);
     this.debuggerPanel?.render(state, this.combat.distributionFor(state), turn);
     if (!this.playback && turn.canEditStats) {
+      if (state.status === 'victory' && !this.victoryHandled) {
+        this.victoryHandled = true;
+        this.progress.rememberVictory(state.player);
+        if (forceRewards || this.rewardsEnabled) {
+          this.startRewards();
+          return;
+        }
+      }
       this.progress.setExperience(state.player.xp);
       this.levelUp.show(state.player, state.status === 'ongoing', state.baseStats.player);
     }
+  }
+
+  private startRewards() {
+    const session = this.combat.beginRewards();
+    if (!session) return;
+    const host = document.getElementById('scene-ui')!;
+    const combat = host.querySelector<HTMLElement>('.combat-screen')!;
+    combat.hidden = true;
+    const { sprites, landscape } = this.encounter;
+    this.rewards = mountRewards(host, session, {
+      opponent: this.combat.state.opponent, sprites, landscape,
+      done: () => {
+        if (!this.combat.finishRewards(session)) return;
+        this.progress.rememberVictory(this.combat.state.player);
+        this.rewards?.remove();
+        this.rewards = undefined;
+        combat.hidden = false;
+        this.renderCombat();
+      },
+    });
   }
 
   private cancelPlayback() {
@@ -249,15 +291,7 @@ export class CombatScene extends Phaser.Scene {
     if (forced) this.view.focusBattle();
 
     const cycle = distribution.entries.map(({ symbol }) => symbol);
-    await this.view.roll(symbols, cycle, signal, () => {
-      this.combat.reelStopped(2);
-      this.renderCombat();
-    });
-    if (signal.aborted) return;
-    this.combat.reelStopped(3);
-    this.renderCombat();
-
-    await wait(this.combat.turn.rerollWindowMs, signal);
+    await this.view.roll(symbols, cycle, signal, this.combat, () => this.renderCombat());
     if (signal.aborted) return;
     if (!this.combat.acceptSpin()) return;
     await this.playTurn(signal);

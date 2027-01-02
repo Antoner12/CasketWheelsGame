@@ -5,7 +5,7 @@ export const equipmentSlots = ['armor', 'weapon', 'charm'] as const;
 export const trinketSlots = ['attack', 'survival', 'misc'] as const;
 export type TrinketSlot = typeof trinketSlots[number];
 export type InventorySlot = typeof equipmentSlots[number] | TrinketSlot;
-export type Inventory = Readonly<Record<InventorySlot, string | null>>;
+export type Inventory = Readonly<Record<InventorySlot, string | null> & { reserve?: readonly string[] }>;
 
 export const categories = {
   armor: 'Броня', weapon: 'Оружие', charm: 'Амулет',
@@ -50,4 +50,13 @@ export function equipmentBonuses(catalog: InventoryCatalog, inventory: Inventory
     totals[keys[card.Stat]] += card.Stat_gain;
   }
   return Object.freeze(totals);
+}
+
+// Fill free slots first. Keep duplicates and conflicting drops without replacing the loadout.
+export function receiveItem(catalog: InventoryCatalog, inventory: Inventory, id: string): Inventory {
+  const card = catalog.items.get(id) ?? catalog.trinkets.get(id);
+  const slot = [...equipmentSlots, ...trinketSlots].find(key => categories[key] === card?.Category);
+  if (!slot) throw new RangeError('Unknown item ' + id);
+  if (inventory[slot] === null) return assignItem(catalog, inventory, slot, id);
+  return Object.freeze({ ...inventory, reserve: Object.freeze([...(inventory.reserve ?? []), id]) });
 }

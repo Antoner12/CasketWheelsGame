@@ -1,10 +1,10 @@
-import type { SlotSymbol, ReelCount, SpinSymbols } from './symbols.ts';
+import type { ReelCount } from './symbols.ts';
 
-export function forceSpin(
-  available: readonly SlotSymbol[],
-  symbol: SlotSymbol,
+export function forceSpin<T extends string>(
+  available: readonly T[],
+  symbol: T,
   multiplier: ReelCount,
-): SpinSymbols {
+): readonly [T, T, T] {
   if (!available.includes(symbol)) {
     throw new RangeError('Forced symbol is outside the current slot set');
   }
