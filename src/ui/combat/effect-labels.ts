@@ -39,6 +39,7 @@ export function statusText(effect: ActiveEffect) {
 }
 
 export const impactLabels = {
+  Unkillable: { icon: '∞', name: 'Бессмертие' },
   AbiSwap: { icon: '↺', name: 'Кастер' },
   Cancel: { icon: '✖', name: 'Отмена' },
   Reflection: { icon: '🪞', name: 'Отражение' },
@@ -53,7 +54,7 @@ export function effectIcon(effect: ActiveEffect) {
   return badgeIcon(attributes[effect.attribute].icon, effect.stacks, statusText(effect), effect.value < 0);
 }
 
-export function badgeIcon(icon: string, stacks: number, title: string, negative: boolean) {
+export function badgeIcon(icon: string, stacks: number | string, title: string, negative: boolean) {
   const badge = document.createElement('button');
   badge.type = 'button';
   badge.className = 'effect-icon';
@@ -64,17 +65,22 @@ export function badgeIcon(icon: string, stacks: number, title: string, negative:
   badge.setAttribute('aria-label', info.textContent);
   const count = document.createElement('strong');
   count.textContent = String(stacks);
-  badge.append(icon, count, info);
+  badge.append(icon);
+  if (stacks !== '') badge.append(count);
+  badge.append(info);
   badge.onclick = () => badge.focus({ preventScroll: true });
   badge.onkeydown = (event) => { if (event.key === 'Escape') badge.blur(); };
   return badge;
 }
 
+export const survivalMessage = '∞ Бессмертие · 1 HP';
+
 export const cycleMessage = 'Судьбу не обмануть';
 
 function describe(event: EffectEvent) {
   if (event.kind === 'cycle') return cycleMessage;
-  const text = event.reflections && !event.shieldChange
+  const text = event.saved ? (event.hpChange ? signed(event.hpChange) + ' HP · ' : '') + survivalMessage
+    : event.reflections && !event.shieldChange
     ? signed(event.hpChange) + ' HP' : describeChange(event);
   return event.reflections ? '🪞 ' + text : text;
 }

@@ -2,7 +2,7 @@ import { DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, spendStatPoint, statsFromStrength, withHp, withResources } from './entity.ts';
 import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit, PrimaryStat } from './entity.ts';
 
-import { emptyImpacts, redirectDamage, type ImpactStacks } from './impacts.ts';
+import { emptyImpacts, redirectDamage, spendImpact, type ImpactStacks } from './impacts.ts';
 import { emptyShield, grantShield, spendShield } from './shield.ts';
 
 const common = ['shld', 'lck', 'atk', 'def', 'currentHp'] as const;
@@ -102,12 +102,33 @@ export function upgradePlayer<S extends BattleStats>(state: S, stat: PrimaryStat
   return project({ ...state, player, baseStats: base }, state.bonuses);
 }
 
+// Commit each HP change before processing the next hit, tick or reversal.
+// A lethal change is a transition from living to dead, never a resurrection.
+function resolveHp(impacts: ImpactStacks, role: CombatRole, previous: number, hp: number) {
+  const stacks = impacts[role];
+  const saved = previous > 0 && hp <= 0 && !!(stacks.debugUnkillable || stacks.Unkillable);
+  if (saved && !stacks.debugUnkillable) impacts = spendImpact(impacts, role, 'Unkillable');
+  return { impacts, hp: saved ? 1 : hp, saved };
+}
+
+function commitHp<S extends BattleStats>(state: S, role: CombatRole, hp: number) {
+  const entity = state[role];
+  const result = resolveHp(state.impacts, role, entity.currentHp, hp);
+  const updated = withHp(entity, result.hp);
+  return {
+    state: Object.freeze({ ...state, impacts: result.impacts, [role]: updated }),
+    change: updated.currentHp - entity.currentHp, saved: result.saved,
+  };
+}
+
 export function editStats<S extends BattleStats>(state: S, p: PlayerStatEdit, o: OpponentStatEdit): S {
-  const player = createPlayer({ ...state.player, ...state.baseStats.player, ...p });
-  const opponent = createOpponent({ ...state.opponent, ...state.baseStats.opponent, ...o });
+  const hero = resolveHp(state.impacts, 'player', state.player.currentHp, p.currentHp ?? state.player.currentHp);
+  const enemy = resolveHp(hero.impacts, 'opponent', state.opponent.currentHp, o.currentHp ?? state.opponent.currentHp);
+  const player = createPlayer({ ...state.player, ...state.baseStats.player, ...p, currentHp: hero.hp });
+  const opponent = createOpponent({ ...state.opponent, ...state.baseStats.opponent, ...o, currentHp: enemy.hp });
 
   return project({
-    ...state, baseStats: baseStats(player, opponent),
+    ...state, impacts: enemy.impacts, baseStats: baseStats(player, opponent),
     player: { ...player, shld: state.player.shld, shieldChunks: state.player.shieldChunks, shieldSerial: state.player.shieldSerial },
     opponent: { ...opponent, shld: state.opponent.shld, shieldChunks: state.opponent.shieldChunks, shieldSerial: state.opponent.shieldSerial },
   }, state.bonuses);
@@ -118,26 +139,23 @@ export function takeDamage<S extends BattleStats>(state: S, role: CombatRole, ra
   const { impacts, recipient, reflections } = redirectDamage(state.impacts, role);
   const target = state[recipient];
   const bypass = ignoreShld && !reflections;
-  const updated = target.shld > 0 && !bypass
-    ? spendShield(target, Math.max(1, raw))
-    : withHp(target, target.currentHp - damageAfterDefense(raw, target, ignoreDef && !reflections, bypass));
-  return {
-    state: Object.freeze({ ...state, impacts, [recipient]: updated }),
-    change: updated.currentHp - target.currentHp, recipient, reflections,
-  };
+  if (target.shld > 0 && !bypass) {
+    return {
+      state: Object.freeze({ ...state, impacts, [recipient]: spendShield(target, Math.max(1, raw)) }),
+      change: 0, saved: false, recipient, reflections,
+    };
+  }
+  const hp = target.currentHp - damageAfterDefense(raw, target, ignoreDef && !reflections, bypass);
+  return { ...commitHp({ ...state, impacts }, recipient, hp), recipient, reflections };
 }
 
 export function changeAttribute<S extends BattleStats>(
   state: S, role: CombatRole, attribute: Exclude<Attribute, 'shld'>, value: number, ignoreDef: boolean, reverting = false, ignoreShld = false,
-): { state: S; change: number; contribution?: number; recipient?: CombatRole; reflections?: number } {
+): { state: S; change: number; saved?: boolean; contribution?: number; recipient?: CombatRole; reflections?: number } {
   const entity = state[role];
   if (attribute === 'currentHp') {
     if (value < 0 && !reverting) return takeDamage(state, role, -value, ignoreDef, ignoreShld);
-    const updated = withHp(entity, entity.currentHp + value);
-    return {
-      state: Object.freeze({ ...state, [role]: updated }),
-      change: updated.currentHp - entity.currentHp,
-    };
+    return commitHp(state, role, entity.currentHp + value);
   }
   if (attribute === 'xp' || attribute === 'bld') {
     const { xp, bld } = state.player;

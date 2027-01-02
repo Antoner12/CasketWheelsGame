@@ -113,6 +113,10 @@ export class CombatScene extends Phaser.Scene {
           this.renderCombat();
           if (restored > 0) this.view.showRecovery(role, restored);
         },
+        setDebugUnkillable: (role, enabled) => {
+          this.combat.setDebugUnkillable(role, enabled);
+          this.renderCombat();
+        },
         resetLevel: () => {
           this.progress.reset();
           this.combat.resetPlayer(player);
@@ -196,7 +200,7 @@ export class CombatScene extends Phaser.Scene {
     const { events, rewind } = this.progress.beginEncounter(this.combat);
     this.rewind = rewind;
     this.renderCombat();
-    this.view.showConflicts(events);
+    this.view.showOpeningEvents(events);
   }
 
   private renderCombat(state = this.combat.state) {

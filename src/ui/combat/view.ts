@@ -5,7 +5,7 @@ import { createTurnControls } from './turn-controls';
 import type { BattleSettingsActions } from './battle-settings';
 import type { TurnActions } from './turn-controls';
 import type { EffectEvent } from '../../combat/over-time';
-import { cycleMessage, describeApplication, describeTick, impactLabels } from './effect-labels';
+import { cycleMessage, describeApplication, describeTick, impactLabels, survivalMessage } from './effect-labels';
 import type { SymbolFaces } from './reels';
 import { showChanges, showEscapePenalty, showHpChange, showHpEffect, showNotice, showReward } from './feedback';
 import { populateArena, type CombatSprites } from './fighter';
@@ -146,6 +146,13 @@ export function mountCombatView(
       const tags = bypass.flatMap(kind => kind ? [impactLabels[kind]] : []);
       part.textContent = prefix + part.textContent + tags.map(tag => ' ' + tag.icon).join('');
       part.title = prefix + (special?.name ?? logText(effect, false)) + tags.map(tag => ' · ' + tag.name).join('');
+      const saved = effect.saved ? survivalMessage : describeApplication(
+        effect.cleanse ? effect.cleanse.events.filter(e => e.saved) : effect.refreshEvents,
+      );
+      if (saved) {
+        part.append(' · ' + saved);
+        part.title += ' · ' + saved;
+      }
       if (index) entry.append(' · ');
       entry.append(part);
       return part;
@@ -177,10 +184,13 @@ export function mountCombatView(
       await playStunCharge(arena, casket, opponent, effect.state.stunSpinsRemaining, signal);
       return;
     }
+    const notices = [
+      effect.reflections && '🪞 Отражено', effect.ignoredDef && '⛏️ Пробитие',
+      effect.pierced && '🔪 Проникновение', effect.saved && survivalMessage,
+      describeApplication(effect.refreshEvents),
+    ].filter(Boolean);
     await Promise.all([
-      effect.reflections ? showNotice(arena, '🪞 Отражено', 'tick', signal)
-        : (effect.ignoredDef || effect.pierced) && showNotice(arena,
-          [effect.ignoredDef && '⛏️ Пробитие', effect.pierced && '🔪 Проникновение'].filter(Boolean).join(' · '), 'tick', signal),
+      notices.length > 0 && showNotice(arena, notices.join(' · '), 'tick', signal),
       showHpEffect(player, opponent, effect, signal),
       showReward(player, effect, signal),
     ]);
@@ -203,7 +213,12 @@ export function mountCombatView(
       debugFeedback = new AbortController();
       void showHpChange(role === 'player' ? player : opponent, restored, debugFeedback.signal);
     },
-    showConflicts(events: readonly EffectEvent[]) {
+    showOpeningEvents(events: readonly EffectEvent[]) {
+      const saves = events.filter(e => e.saved);
+      if (saves.length) {
+        editLog.textContent = describeApplication(saves);
+        emptyLog.hidden = true;
+      }
       if (!events.some(e => e.kind === 'cycle')) return;
       debugFeedback = new AbortController();
       void showNotice(arena, cycleMessage, 'cycle', debugFeedback.signal);

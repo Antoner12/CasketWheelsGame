@@ -11,7 +11,7 @@ import type {
   PlayerStatEdit,
   PrimaryStat,
 } from './entity.ts';
-import { canReceiveImpact, emptyImpacts, grantImpact, impactKinds, impactTarget, opposite, spendImpact, type Cleanse, type Impact } from './impacts.ts';
+import { canReceiveImpact, clearRoleImpacts, setDebugUnkillable, grantImpact, impactKinds, impactTarget, opposite, spendImpact, type Cleanse, type Impact } from './impacts.ts';
 import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
 import { advanceEffects, applyEffects, cleanseEffects, clearEffects, refreshDynamic, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
@@ -46,6 +46,8 @@ interface ImpactGrant {
 
 export interface SpinEffect extends SpinAction {
   readonly cancelled: boolean;
+  readonly saved: boolean;
+  readonly refreshEvents: readonly EffectEvent[];
   readonly echoed: boolean;
   readonly ignoredDef: boolean;
   readonly pierced: boolean;
@@ -193,7 +195,7 @@ function executeSpecial(state: CombatState, ability: StunAction | ImpactAction, 
   const target = impactTarget(kind, ability.caster);
   if (kind === 'Cleanse' || kind === 'SelfCleanse') {
     const frame = cleanseEffects(state, target);
-    const impacts = Object.freeze({ ...frame.state.impacts, [target]: emptyImpacts[target] });
+    const impacts = clearRoleImpacts(frame.state.impacts, target);
     return {
       state: Object.freeze({ ...frame.state, impacts, ...(target === 'opponent' && noStun) }),
       cleanse: { kind, target, events: frame.events },
@@ -348,6 +350,12 @@ export class CombatSystem {
 
   private acceptsAbility(ability: CombatAbility) {
     return !('caster' in ability) || this.acceptsImpact(ability.caster, ability.mechanic);
+  }
+
+  setDebugUnkillable(role: CombatRole, enabled: boolean): void {
+    if (!this.turn.canStart) return;
+    const impacts = setDebugUnkillable(this.state.impacts, role, enabled);
+    this.currentState = Object.freeze({ ...this.state, impacts });
   }
 
   grantSpecial(ability: StunAction | ImpactAction, target: CombatRole, stacks: number): boolean {
@@ -526,7 +534,7 @@ export class CombatSystem {
       ...state, player,
       baseStats: Object.freeze({ ...state.baseStats, player: Object.freeze({ str, atk, def, lck, maxHp }) }),
       bonuses: Object.freeze({ ...state.bonuses, player: Object.freeze({}) }),
-      impacts: Object.freeze({ ...state.impacts, player: emptyImpacts.player }),
+      impacts: clearRoleImpacts(state.impacts, 'player'),
       activeEffects: Object.freeze(state.activeEffects.filter(effect => effect.target !== 'player')),
     })));
   }
@@ -666,6 +674,7 @@ export class CombatSystem {
     let reflections = 0;
     let shieldChange = 0;
     let hpChange = 0;
+    let saved = false;
     let targetId: string | null = null;
 
     if (hp) {
@@ -676,10 +685,12 @@ export class CombatSystem {
       const hit = takeDamage({ ...next, impacts: spent }, hp.role, hp.damage, ignoredDef, pierced);
       next = hit.state;
       hpChange = hit.change;
+      saved = hit.saved;
       targetId = state[hit.recipient].id;
       reflections = hit.reflections;
       shieldChange = next[hit.recipient].shld - state[hit.recipient].shld;
     }
+    const refreshEvents: EffectEvent[] = [];
     if (recovery) {
       const { player } = next;
       const healed = player.currentHp < player.maxHp
@@ -688,11 +699,11 @@ export class CombatSystem {
       targetId = player.id;
       hpChange = healed.currentHp - player.currentHp;
       shieldChange = healed.shld - player.shld;
-      next = refreshDynamic(Object.freeze({ ...next, player: healed }));
+      next = refreshDynamic(Object.freeze({ ...next, player: healed }), refreshEvents);
     }
     if (xpGain || bldGain) {
       const rewarded = withResources(next.player, next.player.xp + xpGain, next.player.bld + bldGain);
-      next = refreshDynamic(Object.freeze({ ...next, player: rewarded }));
+      next = refreshDynamic(Object.freeze({ ...next, player: rewarded }), refreshEvents);
     }
     const attack = hp ? advanceEffects(Object.freeze(next), {
       unit: 'attack', attacker: opposite(hp.role),
@@ -701,7 +712,7 @@ export class CombatSystem {
     if (attack && !afterAttack.length) next = attack.state;
     return Object.freeze({
       ...action, echoed, ignoredDef, pierced, stunSpins: result?.stunSpins ?? 0, hpChange, targetId, afterAttack,
-      cancelled, impact: result?.impact, cleanse: result?.cleanse, reflections, shieldChange,
+      cancelled, saved, refreshEvents: Object.freeze(refreshEvents), impact: result?.impact, cleanse: result?.cleanse, reflections, shieldChange,
       xpGain: next.player.xp - state.player.xp,
       bldGain: next.player.bld - state.player.bld,
       state: Object.freeze(next),

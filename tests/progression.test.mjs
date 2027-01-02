@@ -136,7 +136,7 @@ test('deferred special abilities preserve caster, stun strength and order', () =
   q.add(ability('Stun_1'));
   const b = createTestBattle();
   q.activate(b);
-  assert.deepEqual(b.state.impacts.opponent, { Reflection: 2, Cancel: 3, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0 });
+  assert.deepEqual(b.state.impacts.opponent, { Reflection: 2, Cancel: 3, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 });
   assert.deepEqual(b.state.stunQueue.map(s => s.slotsMultiplier), [5, 1]);
   assert.equal(b.state.stunSpinsRemaining, 2);
 });

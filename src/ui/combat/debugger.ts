@@ -21,6 +21,7 @@ interface DebuggerActions extends EffectActions, AbilityActions {
   restart: (keepStats: boolean) => void;
   restore: (role: CombatRole) => void;
   resetLevel: () => void;
+  setDebugUnkillable: (role: CombatRole, enabled: boolean) => void;
   playerHealLabel: string;
   hasCharacterAbility: boolean;
   grantResource: (key: 'xp' | 'bld', amount: number) => void;
@@ -322,6 +323,21 @@ export function mountCombatDebugger(
 
   const playerStats = createStatEditor(state.player.name, playerFields, actions.editPlayer);
   const opponentStats = createStatEditor(state.opponent.name, opponentFields, actions.editOpponent);
+  const immortality = (['player', 'opponent'] as const).map(role => {
+    const label = document.createElement('label');
+    label.className = 'debugger-immortality';
+    label.title = 'Оставляет 1 HP при каждом смертельном ударе. Игровые стаки сохраняются.';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.setAttribute('aria-label', state[role].name + ' — Бессмертие');
+    input.onchange = () => actions.setDebugUnkillable(role, input.checked);
+    label.append(input, 'Бессмертие');
+    (role === 'player' ? playerStats : opponentStats).element.append(label);
+    return (snapshot: CombatState, enabled: boolean) => {
+      input.checked = !!snapshot.impacts[role].debugUnkillable;
+      input.disabled = !enabled;
+    };
+  });
   const progression = document.createElement('p');
   progression.className = 'debugger-progression';
   playerStats.element.append(progression);
@@ -404,6 +420,7 @@ export function mountCombatDebugger(
       const busy = !turn.canEditStats;
       phase.textContent = phaseNames[turn.phase];
       modifiers.forEach(render => render(turn));
+      immortality.forEach(render => render(state, turn.canStart));
       picker.disabled = !turn.canStart;
       specials.render(state, turn.canStart);
       rerolls.textContent = String(turn.rerollCount);

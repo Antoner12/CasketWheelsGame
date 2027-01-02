@@ -48,7 +48,8 @@ export interface EffectState extends BattleStats {
 }
 
 export interface EffectEvent {
-  readonly kind: 'cycle' | 'apply' | 'extend' | 'tick' | 'decay' | 'expire' | 'remove';
+  readonly saved?: boolean;
+  readonly kind: 'refresh' | 'cycle' | 'apply' | 'extend' | 'tick' | 'decay' | 'expire' | 'remove';
   readonly effect: ActiveEffect;
   readonly change: number;
   readonly shieldChange: number;
@@ -105,6 +106,7 @@ function run<S extends EffectState>(
   const previous = state[target];
   let recipient = target;
   let reflections = 0;
+  let saved = false;
   let change = 0;
   let delta = 0;
   let reverting = false;
@@ -169,6 +171,7 @@ function run<S extends EffectState>(
     change = result.change;
     recipient = result.recipient ?? target;
     reflections = result.reflections ?? 0;
+    saved = result.saved ?? false;
     if (!ending && !reflections) {
       effect = { ...effect, accumulated: accumulated + change, contribution: contribution + (result.contribution ?? change) };
     }
@@ -182,7 +185,7 @@ function run<S extends EffectState>(
   else if (!instant) active.push(effect);
 
   const event = Object.freeze({
-    kind, effect, change, recipient, reflections,
+    kind, effect, change, recipient, reflections, saved,
     shieldChange: state[recipient].shld - initial[recipient].shld,
     hpChange: state[recipient].currentHp - initial[recipient].currentHp,
   });
@@ -218,14 +221,15 @@ export function applyEffects<S extends EffectState>(state: S, inputs: readonly E
       state = result.state;
     }
   }
-  return Object.freeze({ state: refreshDynamic(state), events: Object.freeze(events) });
+  return Object.freeze({ state: refreshDynamic(state, events), events: Object.freeze(events) });
 }
 
 export function removeEffect<S extends EffectState>(state: S, id: string, target: CombatRole): EffectFrame<S> | null {
   const effect = state.activeEffects.find((e) => same(e, id, target));
   if (!effect) return null;
   const result = run(state, effect, 'remove');
-  return Object.freeze({ state: refreshDynamic(result.state), events: Object.freeze([result.event]) });
+  const events: EffectEvent[] = [result.event];
+  return Object.freeze({ state: refreshDynamic(result.state, events), events: Object.freeze(events) });
 }
 
 // Restore all contributions first, then refresh surviving dynamic effects once.
@@ -237,7 +241,7 @@ export function cleanseEffects<S extends EffectState>(state: S, target: CombatRo
     events.push(result.event);
     state = result.state;
   }
-  return { state: refreshDynamic(state), events };
+  return { state: refreshDynamic(state, events), events };
 }
 
 type Clock = { unit: 'attack'; attacker: CombatRole } | { unit: 'turn'; atStart: readonly ActiveEffect[] };
@@ -270,7 +274,9 @@ export function advanceEffects<S extends EffectState>(state: S, clock: Clock) {
     const next = advanceDetachedShields(state[role], clock.unit);
     if (next !== state[role]) state = Object.freeze({ ...state, [role]: next });
   }
-  const refreshed = refreshDynamic(state);
+  const events: EffectEvent[] = [];
+  const refreshed = refreshDynamic(state, events);
+  if (events.length) frames.push(Object.freeze({ state: refreshed, events: Object.freeze(events) }));
   if (frames.length && refreshed !== frames.at(-1)!.state) {
     frames[frames.length - 1] = Object.freeze({ ...frames[frames.length - 1], state: refreshed });
   }
@@ -283,7 +289,7 @@ export function clearEffects<S extends EffectState>(state: S): S {
 
 // One pass per group. All reads use the same snapshot, including when one
 // modifier writes the input of another. No ticks, hits or casts run here.
-export function refreshDynamic<S extends EffectState>(snapshot: S): S {
+export function refreshDynamic<S extends EffectState>(snapshot: S, events?: EffectEvent[]): S {
   let state = snapshot;
   let changed = false;
   const active = snapshot.activeEffects.map(effect => {
@@ -317,6 +323,10 @@ export function refreshDynamic<S extends EffectState>(snapshot: S): S {
         state = result.state;
         next.accumulated += result.change;
         next.contribution += result.contribution ?? result.change;
+        if (result.saved) events?.push(Object.freeze({
+          kind: 'refresh', effect: next, recipient: target, change: result.change,
+          hpChange: result.change, shieldChange: 0, reflections: 0, saved: true,
+        }));
       }
     }
     return Object.freeze(next);

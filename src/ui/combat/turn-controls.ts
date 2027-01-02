@@ -79,10 +79,17 @@ export function createTurnControls(actions: TurnActions) {
         for (const role of ['player', 'opponent'] as const) {
           for (const kind of impactKinds) {
             const count = impacts[role][kind];
-            if (!count) continue;
+            const unlimited = kind === 'Unkillable' && impacts[role].debugUnkillable;
+            if (!count && !unlimited) continue;
             const { icon, name } = impactLabels[kind];
-            const title = kind === 'AbiSwap' ? 'Кастер · ∞ · Атака и способность меняются шансами' : name + ' · ' + count;
-            const badge = badgeIcon(icon, count, title, kind === 'Cancel');
+            let title = name + ' · ' + count;
+            if (kind === 'AbiSwap') title = 'Кастер · ∞ · Атака и способность меняются шансами';
+            if (kind === 'Unkillable') {
+              title = name + (count ? ' · ' + count : '') + '\nПри летальном снижении HP оставляет 1 HP.';
+              if (unlimited) title += '\nДебаггер · без расхода стаков';
+            }
+            const amount = unlimited ? (count ? count + '+∞' : '') : count;
+            const badge = badgeIcon(icon, amount, title, kind === 'Cancel');
             (role === 'player' ? tray : enemyTray).append(badge);
           }
         }

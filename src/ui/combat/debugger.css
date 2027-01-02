@@ -420,6 +420,7 @@
   min-inline-size: 0;
 }
 
+.debugger-immortality,
 .effect-editor .effect-editor__check {
   display: flex;
   align-items: center;
@@ -428,6 +429,7 @@
   cursor: pointer;
 }
 
+.debugger-immortality input,
 .effect-editor input[type="checkbox"] {
   margin: 0;
   inline-size: 18px;

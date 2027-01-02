@@ -1,12 +1,13 @@
 import type { CombatRole } from './entity.ts';
 
-export const impactKinds = ['Cancel', 'Reflection', 'Echo', 'IgnoreDef', 'Piercing', 'AbiSwap'] as const;
+export const impactKinds = ['Cancel', 'Reflection', 'Echo', 'IgnoreDef', 'Piercing', 'AbiSwap', 'Unkillable'] as const;
 export type Impact = typeof impactKinds[number];
 export const cleanseKinds = ['SelfCleanse', 'Cleanse'] as const;
 export type Cleanse = typeof cleanseKinds[number];
-export type ImpactStacks = Readonly<Record<CombatRole, Readonly<Record<Impact, number>>>>;
+type RoleImpacts = Readonly<Record<Impact, number> & { debugUnkillable?: true }>;
+export type ImpactStacks = Readonly<Record<CombatRole, RoleImpacts>>;
 
-const empty = Object.freeze({ Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0 });
+const empty = Object.freeze({ Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 });
 export const emptyImpacts: ImpactStacks = Object.freeze({ player: empty, opponent: empty });
 
 export function opposite(role: CombatRole): CombatRole {
@@ -19,6 +20,18 @@ export function impactTarget(kind: Impact | Cleanse, caster: CombatRole) {
 
 export function canReceiveImpact(kind: Impact | Cleanse | 'stun', hasAbility: boolean) {
   return kind !== 'AbiSwap' || hasAbility;
+}
+
+export function setDebugUnkillable(stacks: ImpactStacks, role: CombatRole, enabled: boolean): ImpactStacks {
+  const { debugUnkillable, ...regular } = stacks[role];
+  if (!!debugUnkillable === enabled) return stacks;
+  const next = enabled ? { ...regular, debugUnkillable: true as const } : regular;
+  return Object.freeze({ ...stacks, [role]: Object.freeze(next) });
+}
+
+export function clearRoleImpacts(stacks: ImpactStacks, role: CombatRole): ImpactStacks {
+  const next = stacks[role].debugUnkillable ? Object.freeze({ ...empty, debugUnkillable: true as const }) : empty;
+  return Object.freeze({ ...stacks, [role]: next });
 }
 
 function setCount(stacks: ImpactStacks, role: CombatRole, kind: Impact, value: number): ImpactStacks {
