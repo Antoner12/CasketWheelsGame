@@ -1,0 +1,23 @@
+{
+  "ID": "PebbleHit",
+  "Name": "Бросок булыжника",
+  "Type": "SMP",
+  "Icon": "🪨",
+  "Effects": [
+    {
+      "Name": "Бросок булыжника",
+      "Target": "opponent",
+      "Parameter": "HP",
+      "Value": -5,
+      "Frequency": "once",
+      "Stacks": 1,
+      "Duration_Unit": "turn",
+      "Combo_Stacking": false,
+      "Restacking": "Duration",
+      "Infinite": false,
+      "Restore": false,
+      "Ignore_DEF": false,
+      "Ignore_SHLD": false
+    }
+  ]
+}

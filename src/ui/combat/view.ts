@@ -1,4 +1,5 @@
-import type { CombatState, EscapePenalty, SpinEffect, SpinResult } from '../../combat/combat-system';
+import { createItemPicker, type ItemActions } from './inventory';
+import type { CombatState, EscapePenalty, SpinEffect, SpinResult, TurnResult } from '../../combat/combat-system';
 import type { CombatRole } from '../../combat/entity';
 import type { TurnInfo } from '../../combat/turn';
 import { createTurnControls } from './turn-controls';
@@ -66,7 +67,7 @@ export function mountCombatView(
   initial: CombatState,
   sprites: CombatSprites,
   faces: SymbolFaces,
-  actions: TurnActions & BattleSettingsActions & { recoverySound: (shield: boolean) => void },
+  actions: TurnActions & BattleSettingsActions & ItemActions & { recoverySound: (shield: boolean) => void },
   info: BattleInfo,
   landscape?: string,
 ) {
@@ -117,7 +118,22 @@ export function mountCombatView(
 
   const reels = createReels(faces);
   const machine = screen.querySelector<HTMLElement>('.combat-machine')!;
-  machine.append(reels.element, controls.abilities, controls.spin);
+  const picker = createItemPicker(actions);
+  const spinRow = document.createElement('div');
+  spinRow.className = 'spin-row';
+  spinRow.append(controls.spin, picker.open);
+  machine.append(reels.element, controls.abilities, spinRow, picker.slots, picker.choices, picker.description);
+  let picking = false;
+  function renderItems(state: CombatState, turn: TurnInfo) {
+    const active = turn.phase === 'selectingItem';
+    picker.open.hidden = !turn.canOpenItems;
+    spinRow.classList.toggle('has-items', turn.canOpenItems);
+    reels.element.hidden = controls.abilities.hidden = spinRow.hidden = active;
+    picker.slots.hidden = picker.choices.hidden = picker.description.hidden = !active;
+    if (active && !picking) picker.show(state.player.inventory);
+    if (!active && picking && turn.canOpenItems) picker.open.focus({ preventScroll: true });
+    picking = active;
+  }
   const menu = createBattleMenu(screen, arena, sprites, info, actions);
   host.replaceChildren(screen);
   const titleObserver = observeTitle(title);
@@ -131,13 +147,18 @@ export function mountCombatView(
     bld.textContent = String(state.player.bld);
   }
 
-  function appendLog(result: SpinResult, historyLength: number) {
+  function appendLog(result: TurnResult, historyLength: number) {
     const entry = document.createElement('li');
-    if (result.symbols[0] === 'BLANK') {
+    if ('itemId' in result) {
+      const { impact } = result;
+      const description = result.cancelled ? 'Отменено' : impact
+        ? `${impactLabels[impact.kind].name} ×${impact.stacks}` : describeApplication(result.events);
+      entry.textContent = ['⚰️ ' + result.name, description].filter(Boolean).join(' · ');
+    } else if (result.symbols[0] === 'BLANK') {
       const blank = faces[result.symbols[0]];
       entry.textContent = blank.glyph + ' ' + blank.label;
     }
-    const parts = result.effects.map((effect, index) => {
+    const parts = 'itemId' in result ? [] : result.effects.map((effect, index) => {
       const part = document.createElement('span');
       const special = result.applications.find((frame) => frame.group === index);
       part.textContent = special ? `${special.icon} ${special.name}` : logText(effect, result.effects.length > 1);
@@ -200,9 +221,10 @@ export function mountCombatView(
     render(state: CombatState, turn: TurnInfo, penalty: EscapePenalty) {
       debugFeedback?.abort();
       controls.render(turn, state);
+      renderItems(state, turn);
       menu.render(state, turn, penalty);
       renderStats(state);
-      if (turn.phase === 'applying' || turn.phase === 'overTime') return;
+      if (turn.phase === 'applying' || turn.phase === 'usingItem' || turn.phase === 'overTime') return;
       opponent.setStun(stunTurns(state));
       outcome.textContent = state.status === 'victory'
         ? ['Победа', state.victoryXp && `+${state.victoryXp} XP`, state.victoryBld && `+${state.victoryBld} BLD`]
@@ -265,16 +287,18 @@ export function mountCombatView(
       menu.lockForEscape();
       controls.abilities.inert = true;
       controls.spin.disabled = true;
+      picker.open.disabled = true;
       machine.scrollIntoView({ block: 'nearest' });
       try {
         await reels.escape(...args);
       } finally {
         if (panel) panel.inert = false;
         controls.abilities.inert = false;
+        picker.open.disabled = false;
       }
     },
     async showEffects(
-      history: readonly SpinResult[],
+      history: readonly TurnResult[],
       state: CombatState,
       signal: AbortSignal,
       onEffect: (snapshot: CombatState) => void,
@@ -286,7 +310,7 @@ export function mountCombatView(
         for (const frame of frames) {
           onEffect(frame.state);
           const text = frame.events.map(event => describeTick(event,
-            !result.applications.some(app => app.name === event.effect.name),
+            'itemId' in result || !result.applications.some(app => app.name === event.effect.name),
           )).filter(Boolean).join(' · ');
           if (!text) continue;
           const item = document.createElement('span');
@@ -303,43 +327,56 @@ export function mountCombatView(
           item.classList.remove('combat-log__active');
         }
       };
-      const positions: number[] = [];
-      let start = 0;
-      for (const [index, effect] of result.effects.entries()) {
-        if (!effect.echoed) start = result.symbols.indexOf(effect.action, start);
-        positions.push(effect.echoed ? positions[index - 1] : start);
-        if (!effect.echoed) start += effect.reelCount;
-        if (result.applications.some((frame) => frame.group === index)) continue;
-        reels.highlight(positions[index], effect.reelCount);
-        parts[index].classList.add('combat-log__active');
-        if (effect.echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
-        if (signal.aborted) return;
-        onEffect(effect.state);
-        await showEffect(effect, signal);
-        if (signal.aborted) return;
-        await playFrames(effect.afterAttack);
-        if (signal.aborted) return;
-        parts[index].classList.remove('combat-log__active');
-      }
-      for (const frame of result.applications) {
-        const { group, events, icon, message } = frame;
-        reels.highlight(positions[group], result.effects[group].reelCount);
-        parts[group].classList.add('combat-log__active');
-        if (result.effects[group].echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
-        if (signal.aborted) return;
-        onEffect(frame.state);
-        const description = describeApplication(events);
-        if (description) parts[group].append(` · ${description}`);
-        const conflict = events.some(e => e.kind === 'cycle');
-        const style = conflict ? 'cycle' : result.effects[group].action === 'ENV' ? 'environment' : 'ability';
+      if ('itemId' in result) {
+        onEffect(result.state);
+        entry.classList.add('combat-log__active');
+        const message = result.cancelled ? 'Отменено' : result.name +
+          (result.events.some(e => e.reflections) ? ' · 🪞 Отражено' : '');
         await Promise.all([
-          showNotice(arena, conflict ? cycleMessage : `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
-          showChanges(player, opponent, events, signal),
+          showNotice(arena, message, 'ability', signal),
+          showChanges(player, opponent, result.events, signal),
         ]);
         if (signal.aborted) return;
-        parts[group].classList.remove('combat-log__active');
+        entry.classList.remove('combat-log__active');
+      } else {
+        const positions: number[] = [];
+        let start = 0;
+        for (const [index, effect] of result.effects.entries()) {
+          if (!effect.echoed) start = result.symbols.indexOf(effect.action, start);
+          positions.push(effect.echoed ? positions[index - 1] : start);
+          if (!effect.echoed) start += effect.reelCount;
+          if (result.applications.some((frame) => frame.group === index)) continue;
+          reels.highlight(positions[index], effect.reelCount);
+          parts[index].classList.add('combat-log__active');
+          if (effect.echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
+          if (signal.aborted) return;
+          onEffect(effect.state);
+          await showEffect(effect, signal);
+          if (signal.aborted) return;
+          await playFrames(effect.afterAttack);
+          if (signal.aborted) return;
+          parts[index].classList.remove('combat-log__active');
+        }
+        for (const frame of result.applications) {
+          const { group, events, icon, message } = frame;
+          reels.highlight(positions[group], result.effects[group].reelCount);
+          parts[group].classList.add('combat-log__active');
+          if (result.effects[group].echoed) await showNotice(arena, '📣 Эхо', 'tick', signal);
+          if (signal.aborted) return;
+          onEffect(frame.state);
+          const description = describeApplication(events);
+          if (description) parts[group].append(` · ${description}`);
+          const conflict = events.some(e => e.kind === 'cycle');
+          const style = conflict ? 'cycle' : result.effects[group].action === 'ENV' ? 'environment' : 'ability';
+          await Promise.all([
+            showNotice(arena, conflict ? cycleMessage : `${icon} ${message}${events.some(e => e.reflections) ? ' · 🪞 Отражено' : ''}`, style, signal),
+            showChanges(player, opponent, events, signal),
+          ]);
+          if (signal.aborted) return;
+          parts[group].classList.remove('combat-log__active');
+        }
+        reels.highlight(start, 0);
       }
-      reels.highlight(start, 0);
       beginOverTime();
       await playFrames(result.overTime);
       if (signal.aborted) return;

@@ -1,3 +1,4 @@
+import type { TrinketSlot } from '../combat/inventory';
 import { bindCommands, commandAvailable } from '../ui/combat/console-command';
 import type { CombatRole } from '../combat/entity';
 import type { DeferredShields } from '../combat/deferred';
@@ -83,6 +84,12 @@ export class CombatScene extends Phaser.Scene {
       if (!workspace) throw new Error('Missing game workspace');
 
       return mountCombatDebugger(workspace, this.combat.state, faces, {
+        catalog: this.combat.catalog,
+        setInventorySlot: (slot, id) => {
+          if (!this.combat.setInventorySlot(slot, id)) return;
+          this.progress.rememberInventory(this.combat.state.player);
+          this.renderCombat();
+        },
         playerHealLabel: debug?.playerHealLabel ?? 'Вылечить игрока',
         hasCharacterAbility: !!player.characterAbility,
         exit: () => {
@@ -145,6 +152,10 @@ export class CombatScene extends Phaser.Scene {
     };
 
     this.view = mountCombatView(host, this.combat.state, sprites, faces, {
+      catalog: this.combat.catalog,
+      openItems: () => { if (!this.playback && this.combat.openItems()) this.renderCombat(); },
+      cancelItems: () => { if (this.combat.cancelItems()) this.renderCombat(); },
+      useItem: slot => { void this.useItem(slot); },
       recoverySound: shield => {
         if (this.sound instanceof Phaser.Sound.WebAudioSoundManager) {
           playRecoverySound(this.sound, shield);
@@ -249,6 +260,16 @@ export class CombatScene extends Phaser.Scene {
     await wait(this.combat.turn.rerollWindowMs, signal);
     if (signal.aborted) return;
     if (!this.combat.acceptSpin()) return;
+    await this.playTurn(signal);
+  }
+
+  private async useItem(slot: TrinketSlot) {
+    if (this.playback || !this.combat.useItem(slot)) return;
+    this.playback = new AbortController();
+    await this.playTurn(this.playback.signal);
+  }
+
+  private async playTurn(signal: AbortSignal) {
     await this.view.showEffects(
       this.combat.history, this.combat.state, signal,
       (snapshot) => this.renderCombat(snapshot),

@@ -102,7 +102,7 @@ export function createTurnControls(actions: TurnActions) {
       const isReroll = turn.phase === 'spinning' || turn.phase === 'awaiting'
         || (turn.phase === 'applying' && status !== 'escape');
       spin.onclick = isReroll ? actions.reroll : actions.spin;
-      spin.textContent = turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
+      spin.textContent = turn.phase === 'usingItem' ? 'Предмет' : turn.phase === 'overTime' ? 'Эффекты' : isReroll ? `Реролл · ${turn.reroll.cost} BLD` : 'Крутить';
       spin.disabled = isReroll ? turn.reroll.status !== 'available' : !turn.canStart;
       spin.dataset.status = isReroll ? turn.reroll.status : turn.canStart ? 'available' : 'locked';
       spin.style.setProperty('--window-duration', `${turn.rerollWindowMs}ms`);

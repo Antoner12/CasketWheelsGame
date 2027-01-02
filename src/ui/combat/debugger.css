@@ -525,7 +525,7 @@
 
 .debug-tabs {
   display: grid;
-  grid-template-columns: 1fr 1.3fr .55fr 1.2fr;
+  grid-template-columns: 1fr 1.25fr .58fr 1.05fr 1.2fr;
   gap: 1px;
   background: var(--lcd-dark);
   border-block-end: 2px solid var(--lcd-dark);
@@ -638,7 +638,9 @@
 .ability-picker button { overflow-wrap: anywhere; }
 
 @container (max-width: 500px) {
-  .debug-tabs { grid-template-columns: 1fr 1fr; }
+  .debug-tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .debug-tabs button { grid-column: span 2; font-size: .76rem; padding: 3px; }
+  .debug-tabs button:nth-last-child(-n+2) { grid-column: span 3; }
   .debugger-turn > div { padding-inline: 4px; }
   .debugger-turn { font-size: .68rem; }
 }

@@ -1,3 +1,4 @@
+import { emptyInventory, type Inventory } from './inventory.ts';
 import { emptyShield } from './shield.ts';
 import type { ShieldChunk } from './shield.ts';
 
@@ -15,6 +16,7 @@ export interface CombatEntity {
 }
 
 export interface PlayerEntity extends CombatEntity {
+  readonly inventory: Inventory;
   readonly str: number;
   readonly xp: number;
   readonly bld: number;
@@ -31,6 +33,7 @@ export type CombatRole = 'player' | 'opponent';
 export type PrimaryStat = 'str' | 'lck' | 'def';
 
 export interface PlayerEntityInit {
+  readonly inventory?: Inventory;
   readonly id: string;
   readonly name: string;
   readonly str: number;
@@ -93,6 +96,7 @@ export function createPlayer({
   def = 0,
   xp = 0,
   bld = 0,
+  inventory = emptyInventory,
   spentStatPoints = 0,
   currentHp = statsFromStrength(str).maxHp,
 }: PlayerEntityInit): PlayerEntity {
@@ -104,6 +108,7 @@ export function createPlayer({
   validateStat('Spent stat points', spentStatPoints);
 
   return withHp({
+    inventory: Object.freeze({ ...inventory }),
     ...emptyShield, id, name, str, lck, def, ...statsFromStrength(str), currentHp, xp, bld,
     ...progression(xp, spentStatPoints),
     spentStatPoints,

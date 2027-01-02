@@ -1,3 +1,5 @@
+import type { InventoryCatalog, InventorySlot } from '../../combat/inventory';
+import { createInventoryEditor } from './inventory';
 import type { CombatState } from '../../combat/combat-system';
 import { MAX_STRENGTH } from '../../combat/entity';
 import type { CombatRole, OpponentStatEdit, PlayerStatEdit } from '../../combat/entity';
@@ -16,6 +18,8 @@ import { wagerDescription } from './turn-controls';
 import { createAbilityPicker, createSpecialEditor, type AbilityActions } from './ability-picker';
 
 interface DebuggerActions extends EffectActions, AbilityActions {
+  catalog: InventoryCatalog;
+  setInventorySlot: (slot: InventorySlot, id: string | null) => void;
   toggleDebugModifier: (modifier: Modifier) => void;
   exit: () => void;
   restart: (keepStats: boolean) => void;
@@ -59,6 +63,8 @@ const opponentFields: readonly StatField<keyof OpponentStatEdit>[] = [
 const modeNames: Record<SlotMode, string> = { normal: 'Обычный', stun: 'Оглушение' };
 const phaseNames: Record<TurnPhase, string> = {
   preparation: 'Подготовка к спину',
+  selectingItem: 'Выбор предмета',
+  usingItem: 'Предмет',
   spinning: 'Вращение барабанов',
   awaiting: 'Ожидание принятия',
   applying: 'Применение эффектов',
@@ -274,7 +280,7 @@ export function mountCombatDebugger(
           <div><dt>LCK врага</dt><dd data-metric="enemy-luck"></dd></div>
           <div><dt>Effective LCK</dt><dd data-metric="effective-luck"></dd></div>
           <div><dt>Режим</dt><dd data-metric="mode"></dd></div>
-          <div><dt>Оглушение, спины</dt><dd data-metric="stun"></dd></div>
+          <div><dt>Оглушение, ходы</dt><dd data-metric="stun"></dd></div>
           <div><dt>Бонус слотов</dt><dd data-metric="stun-bonus"></dd></div>
         </dl>
         <table class="debugger-probabilities">
@@ -283,13 +289,14 @@ export function mountCombatDebugger(
         </table>
       </section>
       <section id="smp-panel"></section>
+      <section id="inventory-panel"></section>
       <section id="battle-panel"></section>
     </div>`;
 
   const content = element.querySelector<HTMLElement>('.debugger-content')!;
   const tabs = element.querySelector('.debug-tabs')!;
   const panels = Array.from(content.querySelectorAll<HTMLElement>(':scope > section'));
-  const buttons = ['Редактор статов', 'Управление спинами', 'СМП', 'Управление боем'].map((name, i) => {
+  const buttons = ['Редактор статов', 'Управление спинами', 'СМП', 'Инвентарь', 'Управление боем'].map((name, i) => {
     const button = document.createElement('button');
     const panel = panels[i];
     button.id = panel.id + '-tab';
@@ -321,6 +328,7 @@ export function mountCombatDebugger(
   }
   selectTab(0);
 
+  const inventory = createInventoryEditor(element.querySelector('#inventory-panel')!, actions.catalog, actions.setInventorySlot);
   const playerStats = createStatEditor(state.player.name, playerFields, actions.editPlayer);
   const opponentStats = createStatEditor(state.opponent.name, opponentFields, actions.editOpponent);
   const immortality = (['player', 'opponent'] as const).map(role => {
@@ -418,6 +426,7 @@ export function mountCombatDebugger(
   return {
     render(state: CombatState, distribution: SlotDistribution, turn: TurnInfo) {
       const busy = !turn.canEditStats;
+      inventory(state.player.inventory, turn.canStart);
       phase.textContent = phaseNames[turn.phase];
       modifiers.forEach(render => render(turn));
       immortality.forEach(render => render(state, turn.canStart));

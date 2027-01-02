@@ -1,5 +1,5 @@
 import type { CombatLocation, CombatOpponentInit, CombatPlayerInit } from '../combat/combat-system.ts';
-import { resolveAbility } from '../content/ability.ts';
+import { inventoryCatalog, resolveAbility } from '../content/ability.ts';
 import { createPlayer } from '../combat/entity.ts';
 import type { Card, Library } from '../content/library.ts';
 import { startingCasket } from '../session.ts';
@@ -42,6 +42,7 @@ export function testBattle(library: Library, characterId = defaults.character, e
   const place = get(library.locations, defaults.location);
   const player = {
     ...combinePlayer(character, casket),
+    catalog: inventoryCatalog(library),
     passive: resolvePassive(library, character, 'player'),
     characterAbility: resolveAbility(library, character.Ability, 'player'),
     casketAbility: resolveAbility(library, casket.Ability, 'player'),

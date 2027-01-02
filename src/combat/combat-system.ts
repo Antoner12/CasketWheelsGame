@@ -1,3 +1,4 @@
+import { assignItem, emptyCatalog, trinketSlots, validateSlot, type InventoryCatalog, type InventorySlot, type TrinketSlot } from './inventory.ts';
 import { grantShield } from './shield.ts';
 import type { LibraryAbility } from '../content/ability.ts';
 import { DeferredEffects, type DeferredShields } from './deferred.ts';
@@ -12,7 +13,7 @@ import type {
   PrimaryStat,
 } from './entity.ts';
 import { canReceiveImpact, clearRoleImpacts, setDebugUnkillable, grantImpact, impactKinds, impactTarget, opposite, spendImpact, type Cleanse, type Impact } from './impacts.ts';
-import { takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
+import { equipInventory, takeDamage, editStats, initialStats, upgradePlayer } from './battle-stats.ts';
 import { advanceEffects, applyEffects, cleanseEffects, clearEffects, refreshDynamic, removeEffect } from './over-time.ts';
 import type { EffectDefinition, EffectEvent, EffectFrame, EffectState } from './over-time.ts';
 import { getSlotDistribution } from './slots.ts';
@@ -31,6 +32,7 @@ interface StunPeriod {
 }
 
 export interface CombatState extends EffectState {
+  readonly itemUsedInStun: boolean;
   readonly stunQueue: readonly StunPeriod[];
   readonly stunSpinsRemaining: number;
   readonly status: CombatStatus;
@@ -80,6 +82,20 @@ export interface SpinResult {
   readonly status: CombatStatus;
 }
 
+interface AbilityFrame extends EffectFrame<CombatState> {
+  readonly impact?: ImpactGrant;
+}
+
+export interface ItemResult extends AbilityFrame {
+  readonly itemId: string;
+  readonly name: string;
+  readonly cancelled: boolean;
+  readonly overTime: readonly EffectFrame<CombatState>[];
+  readonly status: CombatStatus;
+}
+
+export type TurnResult = SpinResult | ItemResult;
+
 export interface EscapePenalty {
   readonly hpLoss: number;
   readonly bldLoss: number;
@@ -123,6 +139,7 @@ export interface Passive {
 }
 
 export interface CombatPlayerInit extends PlayerEntityInit {
+  readonly catalog?: InventoryCatalog;
   readonly passive?: Passive;
   readonly startingImpacts?: Partial<Record<Impact, number>>;
   readonly characterAbility?: CombatAbility;
@@ -150,8 +167,8 @@ interface ActionEffect {
   readonly bldGain?: number;
 }
 
-const SPIN_HISTORY_LIMIT = 3;
-const noStun = { stunQueue: Object.freeze([]), stunSpinsRemaining: 0 };
+const TURN_HISTORY_LIMIT = 3;
+const noStun = { itemUsedInStun: false, stunQueue: Object.freeze([]), stunSpinsRemaining: 0 };
 
 function stunPeriod(ability: StunAction, combo: number): StunPeriod {
   return Object.freeze({
@@ -168,7 +185,8 @@ function enqueueStun(state: CombatState, period: StunPeriod): CombatState {
   });
 }
 
-function consumeStunSpin(state: CombatState): CombatState {
+function consumeStunTurn(state: CombatState): CombatState {
+  if (state.stunSpinsRemaining <= 1) return Object.freeze({ ...state, ...noStun });
   const [current, ...rest] = state.stunQueue;
   if (current.spins > 1) rest.unshift(Object.freeze({ ...current, spins: current.spins - 1 }));
   return Object.freeze({
@@ -215,7 +233,19 @@ function getStatus(player: CombatEntity, opponent: CombatEntity): CombatStatus {
   return 'ongoing';
 }
 
+function castOnce(state: CombatState, ability: CombatAbility, multiplier: number): AbilityFrame {
+  if ('effects' in ability) return applyEffects(state, ability.effects(state, multiplier), multiplier);
+  const result = executeSpecial(state, ability, multiplier);
+  return { state: result.state, events: result.cleanse?.events ?? [], impact: result.impact };
+}
+
+function checkCancel(state: CombatState, owner?: CombatRole) {
+  const impacts = owner ? spendImpact(state.impacts, owner, 'Cancel') : state.impacts;
+  return { impacts, cancelled: impacts !== state.impacts };
+}
+
 export class CombatSystem {
+  readonly catalog: InventoryCatalog;
   private readonly passives: readonly Passive[];
   private opening: { events: readonly EffectEvent[]; rewind: () => void };
   private readonly initialState: CombatState;
@@ -228,7 +258,7 @@ export class CombatSystem {
   private readonly environmentalEvent?: SpecialAction;
   private readonly rules: TurnRules;
   private currentState: CombatState;
-  private recentSpins: readonly SpinResult[] = Object.freeze([]);
+  private recentTurns: readonly TurnResult[] = Object.freeze([]);
   private turnState: TurnState = initialTurn;
   private pending: SpinSymbols | null = null;
 
@@ -253,7 +283,9 @@ export class CombatSystem {
     this.passives = [player.passive, opponent.passive].filter(p => p !== undefined);
     const playerEntity = createPlayer(player);
     const opponentEntity = createOpponent(opponent);
-    const stats = initialStats(playerEntity, opponentEntity);
+    this.catalog = player.catalog ?? emptyCatalog;
+    for (const slot of trinketSlots) validateSlot(this.catalog, slot, playerEntity.inventory[slot]);
+    const stats = initialStats(playerEntity, opponentEntity, undefined, this.catalog);
     let impacts = stats.impacts;
     if (getStatus(playerEntity, opponentEntity) === 'ongoing') {
       for (const role of ['player', 'opponent'] as const) {
@@ -272,7 +304,7 @@ export class CombatSystem {
     });
     // Setup exclusions belong to this encounter only. Restart uses the default grants.
     this.currentState = shields?.hasRemoved ? Object.freeze({
-      ...this.initialState, ...initialStats(playerEntity, opponentEntity, shields), impacts,
+      ...this.initialState, ...initialStats(playerEntity, opponentEntity, shields, this.catalog), impacts,
     }) : this.initialState;
     this.rules = configureTurn(rules);
 
@@ -289,8 +321,8 @@ export class CombatSystem {
     return this.currentState;
   }
 
-  get history(): readonly SpinResult[] {
-    return this.recentSpins;
+  get history(): readonly TurnResult[] {
+    return this.recentTurns;
   }
 
   get slotMode(): SlotMode {
@@ -309,7 +341,8 @@ export class CombatSystem {
   }
 
   get turn() {
-    return getTurnInfo(this.turnState, this.rules, this.state.player.bld, this.state.status === 'ongoing');
+    return getTurnInfo(this.turnState, this.rules, this.state.player.bld, this.state.status === 'ongoing',
+      this.state.stunSpinsRemaining > 0 && !this.state.itemUsedInStun);
   }
 
   private previewEscape() {
@@ -385,15 +418,9 @@ export class CombatSystem {
       if (!Number.isSafeInteger(count) || count < 1) throw new RangeError('Invalid application count');
       if (!this.acceptsAbility(ability)) continue;
       for (let i = 0; i < count; i++) {
-        if ('effects' in ability) {
-          const frame = applyEffects(state, ability.effects(state, multiplier), multiplier);
-          events.push(...frame.events);
-          state = frame.state;
-        } else {
-          const result = executeSpecial(state, ability, multiplier);
-          state = result.state;
-          if (result.cleanse) events.push(...result.cleanse.events);
-        }
+        const frame = castOnce(state, ability, multiplier);
+        events.push(...frame.events);
+        state = frame.state;
       }
     }
     this.updateParticipants(state);
@@ -406,6 +433,50 @@ export class CombatSystem {
     if (!next) return false;
     this.updateParticipants(refreshDynamic(next));
     return true;
+  }
+
+  setInventorySlot(slot: InventorySlot, id: string | null): boolean {
+    if (!this.turn.canStart) return false;
+    const inventory = assignItem(this.catalog, this.state.player.inventory, slot, id);
+    if (inventory === this.state.player.inventory) return true;
+    if (trinketSlots.some(key => key === slot)) {
+      const player = Object.freeze({ ...this.state.player, inventory });
+      this.currentState = Object.freeze({ ...this.state, player });
+      return true;
+    }
+    const equipped = equipInventory(this.state, inventory, this.catalog);
+    this.updateParticipants(refreshDynamic(equipped));
+    return true;
+  }
+
+  openItems(): boolean {
+    if (!this.turn.canOpenItems) return false;
+    this.turnState = { ...this.turnState, phase: 'selectingItem' };
+    return true;
+  }
+
+  cancelItems(): boolean {
+    if (this.turnState.phase !== 'selectingItem') return false;
+    this.turnState = { ...this.turnState, phase: 'preparation' };
+    return true;
+  }
+
+  useItem(slot: TrinketSlot): ItemResult | null {
+    if (this.turnState.phase !== 'selectingItem' || !trinketSlots.includes(slot)) return null;
+    const id = this.state.player.inventory[slot];
+    const card = id && this.catalog.trinkets.get(id);
+    if (!card) return null;
+    this.turnState = { ...this.turnState, phase: 'usingItem', itemTurn: true };
+    const { impacts, cancelled } = checkCancel(this.state, 'player');
+    const committed = Object.freeze({ ...this.state, impacts, itemUsedInStun: true });
+    const frame = cancelled || !this.acceptsAbility(card.ability)
+      ? { state: committed, events: [] } : castOnce(committed, card.ability, 1);
+    const result = Object.freeze({
+      itemId: card.ID, name: card.Name, cancelled, ...frame, events: Object.freeze(frame.events),
+      ...this.endTurn(frame.state, this.state.activeEffects),
+    });
+    this.record(result);
+    return result;
   }
 
   startSpin(symbols: SpinSymbols, { forced = false } = {}): boolean {
@@ -470,15 +541,23 @@ export class CombatSystem {
     // A cleansed modifier recast in the SMP phase is fresh even if its ID matches.
     const atStart = this.state.activeEffects.filter(old =>
       !effects.some(effect => effect.cleanse?.target === old.target));
-    const phase = advanceEffects(state, { unit: 'turn', atStart });
-    const end = this.slotMode === 'stun' ? consumeStunSpin(phase.state) : phase.state;
-    this.currentState = this.checkOutcome(end);
     const result = Object.freeze({
       symbols, effects: Object.freeze(effects), applications: Object.freeze(applications),
-      overTime: phase.frames, status: this.currentState.status,
+      ...this.endTurn(state, atStart),
     });
-    this.recentSpins = Object.freeze([...this.recentSpins, result].slice(-SPIN_HISTORY_LIMIT));
+    this.record(result);
     return result;
+  }
+
+  private endTurn(state: CombatState, atStart: CombatState['activeEffects']) {
+    const phase = advanceEffects(state, { unit: 'turn', atStart });
+    const end = this.slotMode === 'stun' ? consumeStunTurn(phase.state) : phase.state;
+    this.currentState = this.checkOutcome(end);
+    return { overTime: phase.frames, status: this.currentState.status };
+  }
+
+  private record(result: TurnResult) {
+    this.recentTurns = Object.freeze([...this.recentTurns, result].slice(-TURN_HISTORY_LIMIT));
   }
 
   private slotAbility(action: SlotSymbol) {
@@ -512,31 +591,36 @@ export class CombatSystem {
   // The result is calculated atomically on acceptance. Playback consumes the
   // recorded frames with input locked until both phases have finished.
   beginOverTime(): void {
-    if (this.turnState.phase === 'applying') this.turnState = { ...this.turnState, phase: 'overTime' };
+    if (this.turnState.phase === 'applying' || this.turnState.phase === 'usingItem') this.turnState = { ...this.turnState, phase: 'overTime' };
   }
 
   completeTurn(): void {
-    if (this.turnState.phase === 'applying' || this.turnState.phase === 'overTime') {
-      this.turnState = { ...initialTurn, phase: 'completed' };
+    const { phase, itemTurn, wager, frenzy } = this.turnState;
+    if (phase === 'applying' || phase === 'usingItem' || phase === 'overTime') {
+      // Only a spin spends the prepared modifiers. Items never create a reroll window.
+      this.turnState = { ...initialTurn, ...(itemTurn && { wager, frenzy }), phase: 'completed' };
     }
   }
 
   prepareTurn(): void {
-    if (this.turnState.phase === 'completed' && this.state.status === 'ongoing') this.turnState = initialTurn;
+    if (this.turnState.phase === 'completed' && this.state.status === 'ongoing') {
+      this.turnState = { ...this.turnState, phase: 'preparation' };
+    }
   }
 
   resetPlayer(template: PlayerEntityInit) {
     if (!this.turn.canEditStats) return;
     const state = this.state;
-    const player = createPlayer({ ...template, currentHp: undefined, spentStatPoints: 0, xp: 0, bld: 0 });
+    const player = createPlayer({ ...template, inventory: state.player.inventory, currentHp: undefined, spentStatPoints: 0, xp: 0, bld: 0 });
     const { str, atk, def, lck, maxHp } = player;
-    this.updateParticipants(refreshDynamic(Object.freeze({
+    const reset = Object.freeze({
       ...state, player,
       baseStats: Object.freeze({ ...state.baseStats, player: Object.freeze({ str, atk, def, lck, maxHp }) }),
       bonuses: Object.freeze({ ...state.bonuses, player: Object.freeze({}) }),
       impacts: clearRoleImpacts(state.impacts, 'player'),
       activeEffects: Object.freeze(state.activeEffects.filter(effect => effect.target !== 'player')),
-    })));
+    });
+    this.updateParticipants(refreshDynamic(equipInventory(reset, player.inventory, this.catalog)));
   }
 
   grantResource(key: 'xp' | 'bld', amount: number): void {
@@ -615,7 +699,7 @@ export class CombatSystem {
     this.currentState = state;
     this.pending = null;
     this.turnState = turn;
-    this.recentSpins = Object.freeze([]);
+    this.recentTurns = Object.freeze([]);
   }
 
   restart({ keepStats = false, deferred }: { keepStats?: boolean; deferred?: DeferredEffects } = {}): void {
@@ -623,7 +707,8 @@ export class CombatSystem {
     const { player, opponent } = clean;
     this.resetTurn(keepStats ? Object.freeze({
       ...this.initialState,
-      ...initialStats(withHp(player, player.maxHp), withHp(opponent, opponent.maxHp)),
+      ...initialStats(withHp({ ...player, ...clean.baseStats.player }, player.maxHp),
+        withHp(opponent, opponent.maxHp), undefined, this.catalog),
       impacts: this.initialState.impacts,
       ...noStun,
       status: 'ongoing',
@@ -663,8 +748,7 @@ export class CombatSystem {
 
   private applyAction(state: CombatState, action: SpinAction, echoed: boolean): SpinEffect {
     const owner = actor(action.action);
-    const impacts = owner ? spendImpact(state.impacts, owner, 'Cancel') : state.impacts;
-    const cancelled = impacts !== state.impacts;
+    const { impacts, cancelled } = checkCancel(state, owner);
     const resolved: ActionEffect = cancelled ? {} : this.resolveAction(state, action);
     const { hp, special, recovery, xpGain = 0, bldGain = 0 } = resolved;
     const result = special ? executeSpecial(state, special, action.multiplier) : undefined;

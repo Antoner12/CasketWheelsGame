@@ -1,3 +1,4 @@
+import { equipmentBonuses } from '../combat/inventory';
 import { DeferredShields } from '../combat/deferred';
 import { canReceiveImpact } from '../combat/impacts';
 import type { Passive } from '../combat/combat-system';
@@ -102,11 +103,12 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
   const pending = screen.querySelector('.setup-pending')!;
   const shields = new DeferredShields();
   let enemyDef = 0;
+  let playerDef = 0;
   character.onchange = () => { shields.restore('player'); update(); };
   enemy.onchange = () => { shields.restore('opponent'); update(); };
   function renderQueue() {
     const queue = progress().deferred;
-    const innate = shields.entries(player.def, enemyDef);
+    const innate = shields.entries(playerDef, enemyDef);
     const rows = deferredRows(queue);
     pending.replaceChildren();
     function append(text: string, removeEffect: () => void) {
@@ -159,6 +161,8 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
     enemyDef = opponent.def;
     const equipped = progress().prepare(battle.participants.player);
     player = equipped;
+    const gear = equipmentBonuses(equipped.catalog, player.inventory);
+    playerDef = player.def + gear.def;
     const { character: hero, casket } = battle;
     populateArena(arena, battle.participants, battle.sprites, battle.landscape);
     screen.querySelector('.setup-location')!.textContent = battle.place.Name.replaceAll('_', ' ');
@@ -166,13 +170,14 @@ export function mountBattleSetup(host: HTMLElement, library: Library, characterI
     for (const values of [
       [hero.Name, player.str - casket.STR, player.def - casket.DEF, player.lck - casket.LCK],
       [casket.Name, signed(casket.STR), signed(casket.DEF), signed(casket.LCK)],
-      ['Итого', player.str, player.def, player.lck],
+      ...(gear.def || gear.lck || gear.atk ? [['Экипировка', '—', signed(gear.def), signed(gear.lck)]] : []),
+      ['Итого', player.str, playerDef, player.lck + gear.lck],
     ]) {
       const row = table.insertRow();
       for (const value of values) row.insertCell().textContent = String(value);
     }
     const skill = [equipped.casketAbility?.name, equipped.characterAbility?.name].filter(Boolean).join(' · ') || '—';
-    screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk}  ·  ${skill}` + passiveLabel(equipped.passive, !!equipped.characterAbility);
+    screen.querySelector('.setup-player')!.textContent = `HP ${player.maxHp}  ·  ATK ${player.atk + gear.atk}  ·  ${skill}` + passiveLabel(equipped.passive, !!equipped.characterAbility);
     screen.querySelector('.setup-enemy')!.textContent =
       `HP ${opponent.maxHp}  ·  ATK ${opponent.atk}  ·  DEF ${opponent.def}  ·  LCK ${opponent.lck}  ·  Награда ${opponent.xpBounty} XP и ${opponent.bldBounty} BLD`;
     screen.querySelector('.setup-ability')!.textContent = (opponent.secondaryAbility?.name ?? 'Без способности') + passiveLabel(opponent.passive, !!opponent.secondaryAbility);

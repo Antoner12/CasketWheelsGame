@@ -1,0 +1,9 @@
+{
+  "Name": "Булыжник",
+  "ID": "PebbleTrinket",
+  "Category": "Нападение",
+  "Effect": "Наносит 5 ед. урона оппоненту",
+  "Ability": "PebbleHit",
+  "Sprite": "PebbleTrinket.png",
+  "Flavor_Text": "Тяжелый…"
+}

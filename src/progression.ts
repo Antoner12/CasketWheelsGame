@@ -1,3 +1,4 @@
+import type { Inventory } from './combat/inventory.ts';
 import { DeferredEffects } from './combat/deferred.ts';
 import { createPlayer, spendStatPoint, type PlayerEntity, type PrimaryStat } from './combat/entity.ts';
 import type { CombatSystem } from './combat/combat-system.ts';
@@ -6,10 +7,11 @@ import type { Library } from './content/library.ts';
 
 export const levelAbilities = { def: 'LVLUP_SHLD', lck: 'LVLUP_LCK' } as const;
 
-// Only earned increases travel between encounters. Equipment, editor overrides
-// and combat modifiers belong to the current loadout or battle.
+// Carry earned increases and item IDs between encounters. Editor overrides
+// and temporary combat modifiers stay in their battle.
 export class PlayerProgress {
   readonly deferred = new DeferredEffects();
+  private inventory?: Inventory;
   private gains = { str: 0, def: 0, lck: 0 };
   private xp = 0;
   private spent = 0;
@@ -20,14 +22,19 @@ export class PlayerProgress {
 
   prepare<T extends PlayerEntity>(template: T) {
     const player = createPlayer({
-      ...template, xp: this.xp, spentStatPoints: this.spent,
+      ...template, inventory: this.inventory ?? template.inventory, xp: this.xp, spentStatPoints: this.spent,
       str: template.str + this.gains.str, def: template.def + this.gains.def, lck: template.lck + this.gains.lck,
       currentHp: undefined,
     });
     return { ...template, ...player };
   }
 
+  rememberInventory(player: PlayerEntity) {
+    this.inventory = player.inventory;
+  }
+
   beginEncounter(battle: CombatSystem) {
+    this.rememberInventory(battle.state.player);
     const { events, rewind: restoreBattle } = battle.captureStart();
     const gains = { ...this.gains };
     const spent = this.spent;
@@ -37,6 +44,7 @@ export class PlayerProgress {
       events,
       rewind: () => {
         restoreBattle();
+        this.rememberInventory(battle.state.player);
         // Discard rewards queued by the abandoned attempt.
         this.deferred.clear();
         this.gains = { ...gains };

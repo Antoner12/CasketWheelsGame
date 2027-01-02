@@ -1,3 +1,4 @@
+import { equipmentBonuses, emptyCatalog, type Inventory, type InventoryCatalog } from './inventory.ts';
 import { DeferredShields } from './deferred.ts';
 import { createOpponent, createPlayer, spendStatPoint, statsFromStrength, withHp, withResources } from './entity.ts';
 import type { CombatEntity, CombatRole, OpponentEntity, OpponentStatEdit, PlayerEntity, PlayerStatEdit, PrimaryStat } from './entity.ts';
@@ -29,6 +30,7 @@ function baseStats(player: PlayerEntity, opponent: SharedStats) {
 }
 
 export interface BattleStats {
+  readonly equipment: ReturnType<typeof equipmentBonuses>;
   readonly impacts: ImpactStacks;
   readonly player: PlayerEntity;
   readonly opponent: OpponentEntity;
@@ -38,19 +40,20 @@ export interface BattleStats {
 
 const emptyBonuses = Object.freeze({ player: Object.freeze({}), opponent: Object.freeze({}) });
 
-export function initialStats(player: PlayerEntity, opponent: OpponentEntity, shields = new DeferredShields()): BattleStats {
+export function initialStats(player: PlayerEntity, opponent: OpponentEntity, shields = new DeferredShields(), catalog = emptyCatalog): BattleStats {
+  const equipment = equipmentBonuses(catalog, player.inventory);
   const participants = { player, opponent };
-  const grants = shields.take(player.def, opponent.def);
+  const grants = shields.take(player.def + equipment.def, opponent.def);
   if (player.currentHp > 0 && opponent.currentHp > 0) {
     for (const { target, amount, name } of grants) {
       if (target === 'player') participants.player = grantShield(player, amount, name);
       else participants.opponent = grantShield(opponent, amount, name);
     }
   }
-  return Object.freeze({
-    ...participants,
+  return project({
+    ...participants, equipment,
     impacts: emptyImpacts, baseStats: baseStats(player, opponent), bonuses: emptyBonuses,
-  });
+  }, emptyBonuses);
 }
 
 export function damageAfterDefense(damage: number, target: CombatEntity, ignoreDef = false, ignoreShld = false) {
@@ -70,10 +73,11 @@ function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses'
   function shared(role: CombatRole, atk: number, maxHp: number) {
     const base = state.baseStats[role];
     const delta = bonuses[role];
+    const gear = role === 'player' ? state.equipment : undefined;
     return {
-      lck: clamp(base.lck + (delta.lck ?? 0), Number.MIN_SAFE_INTEGER),
-      def: clamp(base.def + (delta.def ?? 0), Number.MIN_SAFE_INTEGER),
-      atk: clamp(atk + (delta.atk ?? 0), 0),
+      lck: clamp(base.lck + (gear?.lck ?? 0) + (delta.lck ?? 0), Number.MIN_SAFE_INTEGER),
+      def: clamp(base.def + (gear?.def ?? 0) + (delta.def ?? 0), Number.MIN_SAFE_INTEGER),
+      atk: clamp(atk + (gear?.atk ?? 0) + (delta.atk ?? 0), 0),
       maxHp,
     };
   }
@@ -85,6 +89,12 @@ function project<S extends BattleStats>(state: S, bonuses: BattleStats['bonuses'
     player: withHp(hero, hero.currentHp),
     opponent: withHp(enemy, enemy.currentHp),
   });
+}
+
+export function equipInventory<S extends BattleStats>(state: S, inventory: Inventory, catalog: InventoryCatalog): S {
+  const player = Object.freeze({ ...state.player, inventory });
+  const updated = project({ ...state, player, equipment: equipmentBonuses(catalog, inventory) }, state.bonuses);
+  return Object.freeze({ ...updated, opponent: state.opponent });
 }
 
 export function clearBonuses<S extends BattleStats>(state: S): S {

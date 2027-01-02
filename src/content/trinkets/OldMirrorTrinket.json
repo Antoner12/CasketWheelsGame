@@ -1,0 +1,9 @@
+{
+  "Name": "Старое зеркало",
+  "ID": "OldMirrorTrinket",
+  "Category": "Прочее",
+  "Effect": "Применяет на себя 1 Отражение",
+  "Ability": "Reflection",
+  "Sprite": "OldMirrorTrinket.png",
+  "Flavor_Text": "Всё в нём какое-то не такое."
+}

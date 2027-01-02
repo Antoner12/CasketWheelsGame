@@ -26,6 +26,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
   const battle = createTestBattle();
   assert.deepEqual(battle.state, {
     player: {
+      inventory: { armor: null, weapon: null, charm: null, attack: null, survival: null, misc: null },
       shld: 0, shieldSerial: 0, shieldChunks: [], id: 'Scel1', name: 'Скелет', str: 2, lck: 1, def: 1, atk: 2, maxHp: 10, currentHp: 10,
       xp: 0, bld: 0, level: 1, availableStatPoints: 0, spentStatPoints: 0,
     },
@@ -40,6 +41,7 @@ test('starts a new test encounter with the prescribed stats and resources', () =
       opponent: { lck: 1, atk: 2, def: 0, maxHp: 10 },
     },
     impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 } },
+    equipment: { atk: 0, def: 0, lck: 0 }, itemUsedInStun: false,
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',
@@ -340,6 +342,7 @@ test('restart with current stats refills HP and clears battle effects and histor
     player: { ...player, currentHp: 15 },
     opponent: { ...opponent, currentHp: 17 },
     impacts: { player: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 }, opponent: { Cancel: 0, Reflection: 0, Echo: 0, IgnoreDef: 0, Piercing: 0, AbiSwap: 0, Unkillable: 0 } },
+    equipment: { atk: 0, def: 0, lck: 0 }, itemUsedInStun: false,
     stunQueue: [],
     stunSpinsRemaining: 0,
     status: 'ongoing',

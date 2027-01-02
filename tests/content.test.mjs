@@ -19,8 +19,9 @@ function play(battle, action, modifiers = []) {
 }
 
 test('every configured PNG exists with the exact spelling and case', () => {
-  for (const kind of ['characters', 'caskets', 'locations', 'enemies', 'items']) {
-    const names = readdirSync(new URL('../public/assets/' + kind + '/', import.meta.url));
+  for (const kind of ['characters', 'caskets', 'locations', 'enemies', 'items', 'trinkets']) {
+    const directory = kind === 'trinkets' ? 'items' : kind;
+    const names = readdirSync(new URL('../public/assets/' + directory + '/', import.meta.url));
     for (const { Sprite } of library[kind].values()) {
       if (Sprite) assert.ok(names.includes(Sprite), kind + '/' + Sprite);
     }

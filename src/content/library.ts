@@ -1,3 +1,4 @@
+import { categories, equipmentSlots, trinketSlots } from '../combat/inventory.ts';
 import { cleanseKinds, impactKinds } from '../combat/impacts.ts';
 import type { Attribute } from '../combat/battle-stats.ts';
 import { parseValue, supportsValue } from '../combat/effect-value.ts';
@@ -113,8 +114,13 @@ const parsers = {
     Sprite: sprite(d), Ability: optional(d, 'Ability'), Music: optional(d, 'Music'),
     Environmental_Weight: integer(d, 'Environmental_Weight', 0),
   }),
+  trinkets: (d: Row) => ({
+    Category: choice(d, 'Category', trinketSlots.map(slot => categories[slot])),
+    Effect: text(d, 'Effect'), Ability: text(d, 'Ability'), Sprite: sprite(d), Flavor_Text: text(d, 'Flavor_Text'),
+  }),
   items: (d: Row) => ({
-    Category: text(d, 'Category'), Stat: choice(d, 'Stat', Object.keys(parameters) as (keyof typeof parameters)[]),
+    Category: choice(d, 'Category', equipmentSlots.map(slot => categories[slot])),
+    Stat: choice(d, 'Stat', ['DEF', 'ATK', 'LCK'] as const),
     Stat_gain: integer(d, 'Stat_gain'), Sprite: d.Sprite === null ? null : sprite(d),
     Ability: optional(d, 'Ability'), Flavor_Text: text(d, 'Flavor_Text'),
   }),
@@ -147,11 +153,12 @@ export function loadLibrary(files: Record<string, unknown>): Library {
     enemies: cards('enemies', parsers.enemies),
     locations: cards('locations', parsers.locations),
     items: cards('items', parsers.items),
+    trinkets: cards('trinkets', parsers.trinkets),
   };
   for (const id of library.characters.keys()) {
     if (library.enemies.has(id)) throw Error('Duplicate participant ID ' + id);
   }
-  for (const kind of ['characters', 'caskets', 'enemies', 'locations', 'items'] as const) {
+  for (const kind of ['characters', 'caskets', 'enemies', 'locations', 'items', 'trinkets'] as const) {
     for (const entry of library[kind].values()) {
       const ids = [entry.Ability];
       if ('Passive' in entry && entry.Passive) ids.push(entry.Passive.Ability);

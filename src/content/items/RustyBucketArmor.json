@@ -1,0 +1,10 @@
+{
+  "Name": "Ржавое ведро",
+  "ID": "RustyBucketArmor",
+  "Category": "Броня",
+  "Stat": "DEF",
+  "Stat_gain": 1,
+  "Sprite": "RustyBucketArmor.png",
+  "Ability": null,
+  "Flavor_Text": "Броня даёт +деф"
+}
